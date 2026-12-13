@@ -137,6 +137,8 @@ nav svg{width:22px;height:22px}
 .amount-in input{border:0;background:transparent;font-size:34px;font-weight:750;padding:4px 0;letter-spacing:-.02em;outline:none}
 .pend{padding:14px 0;border-bottom:1px solid var(--line)}
 .pend:last-child{border-bottom:0}
+.ins{padding:7px 0;border-bottom:1px solid var(--line)}
+.ins:last-child{border-bottom:0}
 .pend .head{display:flex;justify-content:space-between;gap:10px;margin-bottom:10px}
 .empty{text-align:center;color:var(--muted);padding:26px 10px}
 .toast{position:fixed;left:50%;bottom:calc(150px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:11px 16px;border-radius:12px;font-size:14px;z-index:40;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw;text-align:center}
@@ -473,7 +475,8 @@ function vResumen(){
   h+='<div class="grid2" style="margin-top:12px"><div class="card"><div class="seg" style="margin-bottom:14px"><button class="'+(S.tipoRes==='gasto'?'on':'')+'" onclick="S.tipoRes=\'gasto\';render()">Gastos por categoría</button><button class="'+(S.tipoRes==='ingreso'?'on':'')+'" onclick="S.tipoRes=\'ingreso\';render()">Ingresos</button></div>';
   if(!cats.length) h+='<div class="empty">Sin '+(S.tipoRes==='gasto'?'gastos':'ingresos')+' en '+(mon==='CRC'?'colones':'dólares')+' este mes.</div>';
   else h+='<div class="donut-wrap">'+donut(cats,total,mon)+'<div style="flex:1;min-width:200px">'+cats.map(function(c){ var pct=c[1]/total*100;
-      return '<div class="catrow"><div class="top"><span>'+iconCat(c[0])+' '+esc(nombreCat(c[0]))+'</span><span>'+fmt(c[1],mon)+' <span class="muted" style="font-weight:500">'+pct.toFixed(0)+'%</span></span></div><div class="bar"><i style="width:'+pct+'%;background:'+colorCat(c[0])+'"></i></div></div>'; }).join('')+'</div></div>';
+      var grande = c[1] >= (mon==='USD'?40:20000);
+      return '<div class="catrow" style="cursor:pointer" onclick="analisisCategoria(\''+q(c[0])+'\',\''+mon+'\',\''+S.mes+'\')"><div class="top"><span>'+iconCat(c[0])+' '+esc(nombreCat(c[0]))+(grande&&S.tipoRes==='gasto'?'<span class="pill tag">ver por qué</span>':'')+'</span><span>'+fmt(c[1],mon)+' <span class="muted" style="font-weight:500">'+pct.toFixed(0)+'%</span> ›</span></div><div class="bar"><i style="width:'+pct+'%;background:'+colorCat(c[0])+'"></i></div></div>'; }).join('')+'</div></div>';
   h+='</div><div class="card"><h2 style="font-size:15px;margin:0 0 6px">Dónde más gastaste</h2>';
   var com=Object.keys(a.com).map(function(k){return [k,a.com[k]]}).sort(function(x,y){return y[1]-x[1]}).slice(0,8);
   h+=com.length?com.map(function(c,i){ return '<div class="catrow"><div class="top"><span>'+(i+1)+'. '+esc(c[0])+'</span><span>'+fmt(c[1],mon)+'</span></div></div>'; }).join(''):'<div class="empty">Nada todavía.</div>';
@@ -491,6 +494,40 @@ function donut(cats,total,mon){
   var R=62, C=2*Math.PI*R, off=0, segs='';
   cats.forEach(function(c){ var len=c[1]/total*C; segs+='<circle r="'+R+'" cx="80" cy="80" fill="none" stroke="'+colorCat(c[0])+'" stroke-width="22" stroke-dasharray="'+Math.max(len-1.5,0.1)+' '+(C-len+1.5)+'" stroke-dashoffset="'+(-off)+'" transform="rotate(-90 80 80)"/>'; off+=len; });
   return '<svg width="160" height="160" viewBox="0 0 160 160" style="color:var(--ink)">'+segs+'<text x="80" y="76" text-anchor="middle" font-size="11" fill="currentColor" opacity=".6">Total</text><text x="80" y="95" text-anchor="middle" font-size="15" font-weight="700" fill="currentColor">'+fmt(total,mon)+'</text></svg>';
+}
+
+/* =================== ANÁLISIS DE UNA CATEGORÍA =================== */
+function analisisCategoria(nombre, mon, ym){
+  var DIAS=['domingo','lunes','martes','miércoles','jueves','viernes','sábado'];
+  function movsMes(m){ return D.movimientos.filter(function(x){ return x.fecha.slice(0,7)===m && x.moneda===mon && (x.categoria||'')===nombre && x.tipo===(S.tipoRes||'gasto') && !neutra(x); }); }
+  var act=movsMes(ym), ant=movsMes(mesAnterior(ym)), suma=function(l){ return l.reduce(function(s,x){return s+(+x.monto)},0); };
+  var tot=suma(act), totAnt=suma(ant);
+  // 6 meses
+  var ms=[], k=ym; for(var i=0;i<6;i++){ ms.unshift(k); k=mesAnterior(k); }
+  var vals=ms.map(function(m){return suma(movsMes(m))}), mx=Math.max.apply(null,vals.concat([1]));
+  var bars=vals.map(function(v,i){ var hgt=Math.max(3,Math.round(v/mx*80)), x=i*46+8, nm=new Date(+ms[i].slice(0,4),+ms[i].slice(5)-1,1).toLocaleDateString('es-CR',{month:'short'}).replace('.','');
+    return '<rect x="'+x+'" y="'+(90-hgt)+'" width="30" height="'+hgt+'" rx="6" fill="'+colorCat(nombre)+'" opacity="'+(i===5?1:.45)+'"><title>'+fmt(v,mon)+'</title></rect><text x="'+(x+15)+'" y="106" text-anchor="middle" font-size="11" fill="currentColor" opacity=".6">'+nm+'</text>'; }).join('');
+  // por comercio
+  function porCom(l){ var o={}; l.forEach(function(x){ var c=x.comercio||'Sin descripción'; o[c]=o[c]||{t:0,n:0}; o[c].t+=+x.monto; o[c].n++; }); return o; }
+  var pc=porCom(act), pa=porCom(ant), lista=Object.keys(pc).map(function(c){return [c,pc[c].t,pc[c].n]}).sort(function(a,b){return b[1]-a[1]});
+  // por qué: hallazgos
+  var ins=[];
+  if(lista.length){ var top=lista[0], sh=Math.round(top[1]/tot*100);
+    ins.push('🏪 <b>'+esc(top[0])+'</b> se lleva el <b>'+sh+'%</b> ('+fmt(top[1],mon)+' en '+top[2]+' '+(top[2]===1?'vez':'veces')+').'); }
+  if(act.length){ ins.push('🧾 <b>'+act.length+'</b> '+(act.length===1?'movimiento':'movimientos')+', de unos <b>'+fmt(tot/act.length,mon)+'</b> en promedio.');
+    var big=act.slice().sort(function(a,b){return b.monto-a.monto})[0]; if(act.length>1) ins.push('⬆️ El más alto: <b>'+fmt(big.monto,mon)+'</b> en '+esc(big.comercio||'—')+' el '+fechaCorta(aFecha(big.fecha))+'.');
+    var pd=[0,0,0,0,0,0,0]; act.forEach(function(x){ pd[aFecha(x.fecha).getDay()]+=+x.monto; }); var dmax=pd.indexOf(Math.max.apply(null,pd));
+    var finde=pd[0]+pd[6]; if(act.length>2) ins.push('📅 Gastas más los <b>'+DIAS[dmax]+'</b>'+(finde/tot>.5?', y el <b>'+Math.round(finde/tot*100)+'%</b> es en fin de semana':'')+'.');
+    var peq=act.filter(function(x){ return +x.monto <= (mon==='USD'?5:2500); }); if(peq.length>=4 && peq.length/act.length>=.5) ins.push('☕ <b>'+peq.length+'</b> gastos pequeños suman <b>'+fmt(suma(peq),mon)+'</b>: lo «hormiga» se acumula.'); }
+  if(totAnt){ var d=tot-totAnt, pctd=Math.round(d/totAnt*100);
+    var cambios=Object.keys(pc).concat(Object.keys(pa)).filter(function(c,i,a){return a.indexOf(c)===i}).map(function(c){ return [c,(pc[c]?pc[c].t:0)-(pa[c]?pa[c].t:0)]; }).sort(function(a,b){return Math.abs(b[1])-Math.abs(a[1])});
+    ins.push((d>=0?'📈':'📉')+' '+(d>=0?'Subió':'Bajó')+' <b>'+Math.abs(pctd)+'%</b> vs. el mes anterior ('+(d>=0?'+':'-')+fmt(Math.abs(d),mon)+')'+(cambios.length&&Math.abs(cambios[0][1])>0?', sobre todo por <b>'+esc(cambios[0][0])+'</b> ('+(cambios[0][1]>=0?'+':'-')+fmt(Math.abs(cambios[0][1]),mon)+')':'')+'.'); }
+  abrir(titulo(iconCat(nombre)+' '+esc(nombreCat(nombre)))+
+    '<div class="muted small">'+nombreMes(ym)+' · '+(mon==='USD'?'dólares':'colones')+'</div><div class="big" style="margin:2px 0 10px">'+fmt(tot,mon)+'</div>'+
+    '<svg viewBox="0 0 284 110" width="100%" height="120" style="color:var(--ink)">'+bars+'</svg>'+
+    '<div class="sec-title" style="margin-top:10px"><h2>¿Por qué?</h2></div><div class="card" style="padding:12px 14px">'+(ins.length?ins.map(function(t){return '<div class="ins">'+t+'</div>'}).join(''):'<div class="muted">Sin movimientos este mes.</div>')+'</div>'+
+    '<div class="sec-title"><h2>Dónde</h2></div><div class="card" style="padding:4px 14px">'+lista.slice(0,10).map(function(c){ return '<div class="catrow"><div class="top"><span>'+esc(c[0])+' <span class="muted" style="font-weight:500">×'+c[2]+'</span></span><span>'+fmt(c[1],mon)+'</span></div><div class="bar"><i style="width:'+(c[1]/tot*100)+'%;background:'+colorCat(nombre)+'"></i></div></div>'; }).join('')+'</div>'+
+    '<div class="sec-title"><h2>Movimientos</h2></div><div class="list">'+act.sort(function(a,b){return a.fecha<b.fecha?1:-1}).map(function(m){return fila(m,true)}).join('')+'</div>');
 }
 
 /* =================== PLANES: pagos planeados y presupuestos =================== */
@@ -622,7 +659,13 @@ function vAjustes(){
      interruptor('Pagos planeados', 'Antes de que venza un pago fijo', c.notifPlanes==='si', 'srv(\'guardarConfig\',[{notifPlanes:this.checked?\'si\':\'no\'}],set)')+
      '<div class="set"><div class="mid"><div class="t">Avisarme con</div></div><select style="width:auto" onchange="srv(\'guardarConfig\',[{notifDias:this.value}],set)">'+[['0','El mismo día'],['1','1 día antes'],['2','2 días antes'],['3','3 días antes'],['7','1 semana antes']].map(function(o){return '<option value="'+o[0]+'"'+(String(c.notifDias)===o[0]?' selected':'')+'>'+o[1]+'</option>'}).join('')+'</select></div>'+
      interruptor('Movimientos por categorizar', 'Si tienes pendientes', c.notifPendientes==='si', 'srv(\'guardarConfig\',[{notifPendientes:this.checked?\'si\':\'no\'}],set)')+
-     interruptor('Presupuestos', 'Cuando llegues al 90%', c.notifPresupuesto==='si', 'srv(\'guardarConfig\',[{notifPresupuesto:this.checked?\'si\':\'no\'}],set)')+'</div>';
+     interruptor('Presupuestos', 'Cuando llegues al 90%', c.notifPresupuesto==='si', 'srv(\'guardarConfig\',[{notifPresupuesto:this.checked?\'si\':\'no\'}],set)')+
+     '<h3 style="margin:18px 0 4px;font-size:15px">Aviso en el teléfono por cada movimiento</h3><div class="muted small">Un aviso corto apenas la app lea un correo del banco: «Gasto colones · BAC» «-₡5 000 · CORAL». Llega con la app gratuita <b>ntfy</b>.</div>'+
+     interruptor('Avisos al teléfono', c.pushActivo==='si'?'Activados':'Apagados', c.pushActivo==='si', 'srv(\'activarPush\',[this.checked],set)')+
+     (c.pushActivo==='si'&&c.pushTema?'<ol class="small" style="padding-left:18px;margin:8px 0;color:var(--muted)"><li>Instala <a target="_blank" href="https://apps.apple.com/app/ntfy/id1625396347">ntfy</a> del App Store y acepta las notificaciones.</li><li>En ntfy toca <b>+</b>, pega este canal y toca Subscribe:</li></ol>'+
+       '<div class="set"><div class="mid"><code>'+esc(c.pushTema)+'</code></div><button class="btn ghost" onclick="copiar(\''+q(c.pushTema)+'\')">Copiar</button></div>'+
+       '<button class="btn ghost block" onclick="srv(\'probarPush\',[],function(d){set(d);toast(\'Aviso enviado: revisa tu teléfono\')})">Enviar aviso de prueba</button>'+
+       '<div class="hint">El canal es un nombre secreto y largo, solo tuyo. El aviso pasa por el servicio de ntfy (solo el monto y el comercio, nada más). Si lo apagas, no se envía nada.</div>':'')+'</div>';
   // atajos
   var urlAdd=(D.url||'')+'?agregar=gasto';
   h+='<div class="card"><h3 style="margin:0 0 6px;font-size:15px">Atajos rápidos</h3><div class="muted small" style="margin-bottom:10px">Para anotar un gasto en efectivo en segundos, sin navegar por la app.</div>'+
@@ -631,7 +674,8 @@ function vAjustes(){
        (D.claveAtajo?'<div style="margin-top:8px"><code>'+esc(D.claveAtajo)+'</code></div>':'')+'</div>'+
        (D.claveAtajo?'<button class="btn ghost" onclick="copiar(\''+q(D.claveAtajo)+'\')">Copiar</button>':'<button class="btn" onclick="srv(\'generarClaveAtajo\',[],function(d){set(d);toast(\'Clave creada\')})">Crear clave</button>')+'</div>'+
      (D.claveAtajo?'<div class="hint">En tu atajo, agrega al final del enlace: <code>&amp;api=1&amp;token='+esc(D.claveAtajo)+'</code> y usa la acción «Get Contents of URL» en vez de «Open URLs». <button class="link" onclick="srv(\'generarClaveAtajo\',[],function(d){set(d);toast(\'Clave nueva: actualiza tu atajo\')})">Crear otra clave</button> (la anterior deja de funcionar).</div>':'')+
-     '<div class="hint">Parámetros: agregar (gasto o ingreso), monto, cuenta, categoria, nota. Cuenta y categoría pueden ser parte del nombre, como «efectivo» o «comida», con o sin tildes.</div></div>';
+     (D.claveAtajo?'<div class="set"><div class="mid"><div class="t">🎙️ Anotar hablando (Siri o IA)</div><div class="s muted small">Dices «cinco mil en almuerzo» o «10 dólares de gasolina con BAC dólares» y la app entiende el monto, la moneda, la categoría y la cuenta (si no dices cuenta, usa Efectivo). En Atajos: <b>Dictate Text</b> → <b>URL Encode</b> → <b>Text</b>: <code>TU-MOTOR/exec?api=1&amp;token='+esc(D.claveAtajo)+'&amp;texto=</code>[URL Encoded Text] → <b>Get Contents of URL</b> → <b>Show Notification</b>.</div></div></div>':'')+
+     '<div class="hint">Parámetros: agregar (gasto o ingreso), monto, cuenta, categoria, nota y moneda (CRC o USD, opcional), o solo texto=lo que dijiste. Cuenta y categoría pueden ser parte del nombre, como «efectivo» o «comida», con o sin tildes.</div></div>';
   // app instalable
   if(EN_GOOGLE) h+='<div class="card"><h3 style="margin:0 0 6px;font-size:15px">App instalable (GitHub)</h3><div class="muted small" style="margin-bottom:10px">Clave para conectar la versión instalable de tu app. Da acceso completo a tus datos: guárdala solo en tu teléfono y no la compartas.</div>'+
      (D.claveApp?'<div class="set"><div class="mid"><code>'+esc(D.claveApp)+'</code></div><button class="btn ghost" onclick="copiar(\''+q(D.claveApp)+'\')">Copiar</button></div><div class="hint">Si crees que alguien la vio, <button class="link" onclick="srv(\'generarClaveApp\',[],function(d){set(d);toast(\'Clave nueva: vuelve a conectar la app instalable\')})">crea otra</button>; la anterior deja de funcionar.</div>'
@@ -705,9 +749,12 @@ function pintarMov(){
   if(!edit) h+='<div class="seg" style="margin-bottom:14px">'+[['gasto','Gasto'],['ingreso','Ingreso'],['transferencia','Transferencia']].map(function(t){return '<button class="'+(F.tipo===t[0]?'on':'')+'" onclick="capturar();F.tipo=\''+t[0]+'\';F.categoria=\'\';pintarMov()">'+t[1]+'</button>'}).join('')+'</div>';
   if(banco) h+='<p class="muted small" style="margin-top:0">Leído del correo del '+esc(F.banco)+(F.tarjeta?' · ****'+esc(F.tarjeta):'')+'. Si cambias la categoría, la app lo recordará para este comercio.</p>';
   if(F.imagen) h+='<img class="receipt" src="'+F.imagen+'" alt="">';
-  h+='<div class="amount-in"><span>'+sim(F.moneda&&edit?F.moneda:c.moneda)+'</span><input id="f_monto" inputmode="decimal" placeholder="0" value="'+esc(F.monto)+'"'+(banco&&!F.montoOriginal?' readonly':'')+' autocomplete="off"></div>';
+  var monCampo = edit ? F.moneda : (F.monIn || c.moneda), puedeCambiar = !edit && !transf && /^(CRC|USD)$/.test(c.moneda);
+  h+='<div class="amount-in">'+(puedeCambiar?'<button class="chip on" style="font-size:20px;padding:6px 12px" onclick="capturar();F.monIn=\''+(monCampo==='CRC'?'USD':'CRC')+'\';pintarMov()" title="Cambiar moneda">'+sim(monCampo)+' ⇄</button>':'<span>'+sim(monCampo)+'</span>')+
+     '<input id="f_monto" inputmode="decimal" placeholder="0" value="'+esc(F.monto)+'"'+(banco&&!F.montoOriginal?' readonly':'')+' autocomplete="off" oninput="vistaCambio()"></div>';
+  if(puedeCambiar && monCampo!==c.moneda) h+='<p class="muted small" id="vistaTC" style="margin:-6px 0 12px"></p>';
   if(F.montoOriginal) h+='<p class="muted small" style="margin:-6px 0 12px">Original: <b>'+fmt(F.montoOriginal,F.monedaOriginal)+'</b> · tipo de cambio ₡'+Number(F.tipoCambio).toLocaleString('es-CR')+'. Si tu estado de cuenta dice otro monto, corrígelo arriba.</p>';
-  h+='<div class="field"><label>'+(transf?'Desde':'Cuenta')+'</label><div class="chips scroll">'+D.cuentas.map(function(x){ return '<button class="chip'+(x.id===F.cuentaId?' on':'')+'" onclick="capturar();F.cuentaId=\''+x.id+'\';pintarMov()"><i style="background:'+esc(x.color)+'"></i>'+esc(x.nombre)+'</button>'; }).join('')+'</div></div>';
+  h+='<div class="field"><label>'+(transf?'Desde':'Cuenta')+'</label><div class="chips scroll">'+D.cuentas.map(function(x){ return '<button class="chip'+(x.id===F.cuentaId?' on':'')+'" onclick="capturar();F.cuentaId=\''+x.id+'\';F.monIn=\'\';pintarMov()"><i style="background:'+esc(x.color)+'"></i>'+esc(x.nombre)+'</button>'; }).join('')+'</div></div>';
   if(transf){
     h+='<div class="field"><label>Hacia</label><div class="chips scroll">'+D.cuentas.filter(function(x){return x.id!==F.cuentaId}).map(function(x){ return '<button class="chip'+(x.id===F.hacia?' on':'')+'" onclick="capturar();F.hacia=\''+x.id+'\';pintarMov()"><i style="background:'+esc(x.color)+'"></i>'+esc(x.nombre)+'</button>'; }).join('')+'</div></div>';
     var dest=F.hacia?cuenta(F.hacia):null;
@@ -731,9 +778,12 @@ function pintarMov(){
       (F.imagen?'<button class="link" onclick="capturar();F.imagen=\'\';pintarMov()">Quitar foto</button>':'<span class="small muted">Toca para tomar o elegir una foto</span>')+'</div></div>';
   }
   h+='</details><div class="actions">'+(edit?'<button class="btn danger" onclick="srv(\'eliminarMovimiento\',[F.id],function(d){set(d);cerrar();toast(\'Eliminado\')})">Eliminar</button>':'')+'<button class="btn" id="btnGuardarMov" onclick="guardarMov()">Guardar</button></div>';
-  abrir(h);
+  abrir(h); vistaCambio();
   if(!edit && !F.monto) setTimeout(function(){ var e=document.getElementById('f_monto'); if(e) e.focus(); },60);
 }
+// Muestra cuánto queda en la moneda de la cuenta cuando anotas en la otra moneda
+function vistaCambio(){ var e=document.getElementById('vistaTC'); if(!e) return; var tc=D.tc&&+D.tc.valor, c=cuenta(F.cuentaId), v=num(val('f_monto'));
+  e.innerHTML = tc ? 'Se registra como <b>'+fmt(F.monIn==='CRC'? v/tc : v*tc, c.moneda)+'</b> en '+esc(c.nombre)+' · tipo de cambio ₡'+tc.toLocaleString('es-CR') : 'Se convertirá con el tipo de cambio del día.'; }
 function guardarMov(){
   capturar();
   if(!(num(F.monto)>0)) return toast('Escribe un monto');
@@ -746,9 +796,10 @@ function guardarMov(){
   }
   if(F.categoria==='Inversión' && !F.activoId){ if(b){b.disabled=false;b.textContent='Guardar';} return toast('Elige a qué inversión fue'); }
   var c=cuenta(F.cuentaId);
-  var m0={id:F.id||'', tipo:F.tipo, monto:num(F.monto), moneda:F.id?F.moneda:c.moneda, cuentaId:F.cuentaId, categoria:F.categoria, comercio:(F.comercio||'').trim(), nota:(F.nota||'').trim(), fecha:F.fecha, etiquetas:F.etiquetas||'', imagen:F.imagen||'', activoId:F.activoId, contraCuentaId:F.categoria==='Transferencia'?F.contra:''};
+  var m0={id:F.id||'', tipo:F.tipo, monto:num(F.monto), moneda:F.id?F.moneda:(F.monIn||c.moneda), cuentaId:F.cuentaId, categoria:F.categoria, comercio:(F.comercio||'').trim(), nota:(F.nota||'').trim(), fecha:F.fecha, etiquetas:F.etiquetas||'', imagen:F.imagen||'', activoId:F.activoId, contraCuentaId:F.categoria==='Transferencia'?F.contra:''};
   // Se muestra de inmediato y se guarda en segundo plano
   var m=m0, temp=Object.assign({}, m, {id:m.id||('tmp'+Date.now()), monto:String(m.monto), origen:F.banco||'manual', estado:'ok', tarjeta:F.tarjeta||''});
+  var tcv=D.tc&&+D.tc.valor; if(!m.id && tcv && m.moneda!==c.moneda && /^(CRC|USD)$/.test(m.moneda+'') ){ temp.montoOriginal=String(m.monto); temp.monedaOriginal=m.moneda; temp.tipoCambio=String(tcv); temp.monto=String(Math.round((m.moneda==='CRC'?m.monto/tcv:m.monto*tcv)*100)/100); temp.moneda=c.moneda; }
   if(m.id) D.movimientos=D.movimientos.map(function(x){ return x.id===m.id?Object.assign({},x,temp):x; }); else D.movimientos.push(temp);
   cerrar(); render(); toast('Guardando…');
   srv('guardarMovimiento',[m],function(d){ setSuave(d); toast('Guardado ✓'); });
@@ -891,9 +942,10 @@ function atajoEntrada(){
     return lista.filter(function(x){return nt(x[campo])===txt})[0] || lista.filter(function(x){return nt(x[campo]).indexOf(txt)>=0})[0] || null; }
   var tipo=PARAMS.agregar==='ingreso'?'ingreso':'gasto';
   var c=buscar(D.cuentas,'nombre',PARAMS.cuenta), k=buscar(D.categorias.filter(function(x){return x.tipo===tipo}),'nombre',PARAMS.categoria);
-  var pre={tipo:tipo, monto:PARAMS.monto||'', cuentaId:c?c.id:(ultimaCuenta()||D.cuentas[0].id), categoria:k?k.nombre:'', nota:PARAMS.nota||'', comercio:PARAMS.descripcion||''};
+  var monP=/^(USD|\$|dolares|dólares)$/i.test(PARAMS.moneda||'')?'USD':/^(CRC|₡|colones)$/i.test(PARAMS.moneda||'')?'CRC':'';
+  var pre={monIn:monP, tipo:tipo, monto:PARAMS.monto||'', cuentaId:c?c.id:(ultimaCuenta()||D.cuentas[0].id), categoria:k?k.nombre:'', nota:PARAMS.nota||'', comercio:PARAMS.descripcion||''};
   if(PARAMS.guardar==='1' && num(pre.monto)>0 && c){
-    var m={tipo:tipo, monto:num(pre.monto), moneda:c.moneda, cuentaId:c.id, categoria:pre.categoria, comercio:pre.comercio, nota:pre.nota, fecha:hoyTexto(), etiquetas:PARAMS.etiquetas||''};
+    var m={tipo:tipo, monto:num(pre.monto), moneda:monP||c.moneda, cuentaId:c.id, categoria:pre.categoria, comercio:pre.comercio, nota:pre.nota, fecha:hoyTexto(), etiquetas:PARAMS.etiquetas||''};
     srv('guardarMovimiento',[m],function(d){ set(d); toast('✓ '+(tipo==='ingreso'?'Ingreso':'Gasto')+' de '+fmt(m.monto,c.moneda)+' guardado en '+c.nombre); });
   } else abrirMovimiento(null, pre);
 }
