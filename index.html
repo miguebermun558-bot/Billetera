@@ -261,7 +261,7 @@ function sync(){ actualizar(false); }
 document.addEventListener('visibilitychange', function(){ if(document.visibilityState==='visible' && Date.now()-ultimaActualizacion>45000) actualizar(true); });
 window.addEventListener('focus', function(){ if(Date.now()-ultimaActualizacion>45000) actualizar(true); });
 setInterval(function(){ if(document.visibilityState==='visible') actualizar(true); }, 5*60000);
-function syncBtn(on){ var b=document.getElementById('btnSync'); if(b) b.classList.toggle('spin', on||sincronizando); }
+function syncBtn(on){ var b=document.getElementById('btnSync'); if(b) b.classList.toggle('spin', on||sincronizando||(typeof guardandoN!=='undefined'&&guardandoN>0)); }
 
 /* =================== utilidades =================== */
 function p2(n){ return String(n).padStart(2,'0'); }
@@ -325,7 +325,7 @@ function pintarChrome(){
   document.getElementById('hdr').innerHTML =
     '<button class="who" onclick="ir(\'ajustes\')" aria-label="Ajustes y perfil"><div class="avatar" style="'+(c.foto?'background-image:url('+c.foto+');':'')+'">'+(c.foto?'':esc(ini))+'</div>'+
     '<div style="min-width:0"><h1>'+(nombre?'Hola, '+esc(nombre):'Mi Billetera')+'</h1><small>'+(D.ultimaSync?'Correos leídos '+D.ultimaSync:'Toca ⟳ para leer tus correos')+'</small></div></button>'+
-    '<button class="iconbtn'+(sincronizando?' spin':'')+'" id="btnSync" onclick="sync()" aria-label="Leer correos">'+I.sync+'</button>';
+    '<button class="iconbtn'+(sincronizando||guardandoN>0?' spin':'')+'" id="btnSync" onclick="sync()" aria-label="Leer correos">'+I.sync+'</button>';
   var tabs=[['inicio','Inicio'],['movs','Movimientos'],['resumen','Resumen'],['planes','Planes'],['cuentas','Cuentas']];
   document.getElementById('nav').innerHTML = tabs.map(function(t){
     return '<button class="'+(S.tab===t[0]?'on':'')+'" onclick="ir(\''+t[0]+'\')">'+I[t[0]]+t[1]+'</button>'; }).join('');
@@ -766,6 +766,26 @@ function swatches(id, sel){ window['_'+id]=sel; return '<div class="swatches">'+
 function selCuentas(id, sel, vacio){ return '<select id="'+id+'">'+(vacio?'<option value="">'+vacio+'</option>':'')+D.cuentas.map(function(c){return '<option value="'+c.id+'"'+(c.id===sel?' selected':'')+'>'+esc(c.nombre)+' ('+c.moneda+')</option>'}).join('')+'</select>'; }
 function selMoneda(id, sel){ return '<select id="'+id+'">'+[['CRC','Colones ₡'],['USD','Dólares $'],['EUR','Euros €']].map(function(t){return '<option value="'+t[0]+'"'+(sel===t[0]?' selected':'')+'>'+t[1]+'</option>'}).join('')+'</select>'; }
 
+/* --- guardar al instante: se cierra y se ve el cambio ya; Google guarda por detrás --- */
+var guardandoN=0;
+function rapido(fn, args, optimista, msg){
+  cerrar();
+  try { if(optimista) optimista(); } catch(e){}
+  render(); guardandoN++; syncBtn(true);
+  srv(fn, args, function(r){ guardandoN--; syncBtn(false); setSuave(r && r.datos ? r.datos : r); if(msg) toast(msg+' ✓'); },
+    function(e){ guardandoN--; syncBtn(false); toast((e && e.message) || 'No se pudo guardar'); actualizar(true); });
+}
+var HOJA_D={Planificados:'planificados',Presupuestos:'presupuestos',Portafolio:'portafolio'};
+function guardarElemYa(hoja, o, msg){ rapido('guardarElemento',[hoja,o],function(){ var k=HOJA_D[hoja];
+  if(o.id) D[k]=D[k].map(function(x){return x.id===o.id?Object.assign({},x,o):x}); else D[k].push(Object.assign({},o,{id:'tmp'+Date.now()})); }, msg); }
+function borrarElemYa(hoja, id){ rapido('eliminarElemento',[hoja,id],function(){ var k=HOJA_D[hoja]; D[k]=D[k].filter(function(x){return x.id!==id}); },'Eliminado'); }
+function borrarMovYa(){ var id=F.id; rapido('eliminarMovimiento',[id],function(){ D.movimientos=D.movimientos.filter(function(x){return x.id!==id}); },'Eliminado'); }
+function borrarCuentaYa(id){ rapido('eliminarCuenta',[id],function(){ D.cuentas=D.cuentas.filter(function(x){return x.id!==id}); },'Cuenta eliminada'); }
+function borrarCatYa(n){ rapido('eliminarCategoria',[n],function(){ D.categorias=D.categorias.filter(function(x){return x.nombre!==n}); D.movimientos.forEach(function(m){ if(m.categoria===n){ m.categoria=''; m.estado='pendiente'; } }); },'Categoría eliminada'); }
+function guardarCatYa(orig){ var k={nombre:val('kNombre').trim(),icono:val('kIcono').trim(),tipo:val('kTipo'),color:window._kColor};
+  if(!k.nombre) return toast('Ponle un nombre');
+  rapido('guardarCategoria',[orig,k],function(){ if(orig){ D.categorias=D.categorias.map(function(x){return x.nombre===orig?Object.assign({},x,k):x}); D.movimientos.forEach(function(m){ if(m.categoria===orig) m.categoria=k.nombre; }); } else D.categorias.push(k); },'Categoría guardada'); }
+
 /* --- cuenta --- */
 function abrirCuenta(id){
   var c=id?D.cuentas.filter(function(x){return x.id===id})[0]:{nombre:'',tipo:'Banco',moneda:'CRC',saldoInicial:'',tarjetas:'',color:COLORES[D.cuentas.length%COLORES.length],desde:hoyTexto(),imagen:''};
@@ -781,12 +801,12 @@ function abrirCuenta(id){
     '<div class="field"><label>Color</label>'+swatches('ctaColor',c.color)+'</div>'+
     '<div class="field"><label>Imagen de fondo (opcional)</label><div class="photo-pick"><label class="photo-prev" id="ctaPrev" style="cursor:pointer;'+(c.imagen?'background-image:url('+c.imagen+')':'')+'">'+(c.imagen?'':'🖼️')+'<input type="file" accept="image/*" style="display:none" onchange="leerImagen(this,480,function(u){window._ctaImg=u;var p=document.getElementById(\'ctaPrev\');p.style.backgroundImage=\'url(\'+u+\')\';p.firstChild.nodeType===3&&(p.firstChild.textContent=\'\')})"></label>'+
     '<div class="small muted">Por ejemplo, el logo del banco o una foto. <button class="link" onclick="window._ctaImg=\'\';var p=document.getElementById(\'ctaPrev\');p.style.backgroundImage=\'\'">Quitar</button></div></div></div>'+
-    '<div class="actions">'+(id?'<button class="btn danger" onclick="srv(\'eliminarCuenta\',[\''+id+'\'],function(d){set(d);cerrar();toast(\'Cuenta eliminada\')})">Eliminar</button>':'')+'<button class="btn" onclick="guardarCuenta(\''+(id||'')+'\')">Guardar</button></div>');
+    '<div class="actions">'+(id?'<button class="btn danger" onclick="borrarCuentaYa(\''+id+'\')">Eliminar</button>':'')+'<button class="btn" onclick="guardarCuenta(\''+(id||'')+'\')">Guardar</button></div>');
 }
 function guardarCuenta(id){
   var c={id:id,nombre:val('cNombre').trim(),tipo:val('cTipo'),moneda:val('cMoneda'),saldoInicial:num(val('cSaldo')),tarjetas:val('cTarjetas'),principal:val('cPrincipal'),desde:val('cDesde'),color:window._ctaColor,imagen:window._ctaImg};
   if(!c.nombre) return toast('Ponle un nombre a la cuenta');
-  srv('guardarCuenta',[c],function(d){ set(d); cerrar(); toast('Cuenta guardada'); });
+  rapido('guardarCuenta',[c],function(){ if(c.id) D.cuentas=D.cuentas.map(function(x){return x.id===c.id?Object.assign({},x,c,{desde:String(c.desde||'').replace('T',' ')}):x}); else D.cuentas.push(Object.assign({},c,{id:'tmp'+Date.now(),desde:String(c.desde||hoyTexto()).replace('T',' ')})); },'Cuenta guardada');
 }
 
 /* --- movimiento: agregar rápido / editar --- */
@@ -834,7 +854,7 @@ function pintarMov(){
       '<div class="field"><label>Foto (recibo, producto…)</label><div class="photo-pick"><label class="photo-prev" style="cursor:pointer;'+(F.imagen?'background-image:url('+F.imagen+')':'')+'">'+(F.imagen?'':'📷')+'<input type="file" accept="image/*" style="display:none" onchange="capturar();leerImagen(this,520,function(u){F.imagen=u;pintarMov()})"></label>'+
       (F.imagen?'<button class="link" onclick="capturar();F.imagen=\'\';pintarMov()">Quitar foto</button>':'<span class="small muted">Toca para tomar o elegir una foto</span>')+'</div></div>';
   }
-  h+='</details><div class="actions">'+(edit?'<button class="btn danger" onclick="srv(\'eliminarMovimiento\',[F.id],function(d){set(d);cerrar();toast(\'Eliminado\')})">Eliminar</button>':'')+'<button class="btn" id="btnGuardarMov" onclick="guardarMov()">Guardar</button></div>';
+  h+='</details><div class="actions">'+(edit?'<button class="btn danger" onclick="borrarMovYa()">Eliminar</button>':'')+'<button class="btn" id="btnGuardarMov" onclick="guardarMov()">Guardar</button></div>';
   abrir(h); vistaCambio();
   if(!edit && !F.monto) setTimeout(function(){ var e=document.getElementById('f_monto'); if(e) e.focus(); },60);
 }
@@ -899,14 +919,14 @@ function abrirPlan(id){
     '<div class="field"><label>Cuenta</label>'+selCuentas('pCuenta',p.cuentaId,'Cualquiera')+'</div></div>'+
     '<div class="field"><label>Nota</label><input id="pNota" value="'+esc(p.nota)+'"></div>'+
     (id?interruptor('Activo','Apágalo para pausarlo sin borrarlo',p.activo!=='no','window._pAct=this.checked'):'')+
-    '<div class="actions">'+(id?'<button class="btn danger" onclick="srv(\'eliminarElemento\',[\'Planificados\',\''+id+'\'],function(d){set(d);cerrar();toast(\'Eliminado\')})">Eliminar</button>':'')+
+    '<div class="actions">'+(id?'<button class="btn danger" onclick="borrarElemYa(\'Planificados\',\''+id+'\')">Eliminar</button>':'')+
     (id?'<button class="btn ghost" onclick="registrarPlan(\''+id+'\')">Registrar pago</button>':'')+'<button class="btn" onclick="guardarPlan(\''+(id||'')+'\')">Guardar</button></div>');
   window._pAct=p.activo!=='no';
 }
 function guardarPlan(id){
   var p={id:id,nombre:val('pNombreP').trim(),monto:num(val('pMonto')),moneda:val('pMoneda'),tipo:val('pTipo'),frecuencia:val('pFrec'),fecha:val('pFecha'),categoria:val('pCat'),cuentaId:val('pCuenta'),nota:val('pNota').trim(),activo:window._pAct?'si':'no'};
   if(!p.nombre||!(p.monto>0)||!p.fecha) return toast('Completa nombre, monto y fecha');
-  srv('guardarElemento',['Planificados',p],function(d){ set(d); cerrar(); toast('Pago planeado guardado'); });
+  guardarElemYa('Planificados',p,'Pago planeado guardado');
 }
 function registrarPlan(id){ var p=D.planificados.filter(function(x){return x.id===id})[0];
   abrirMovimiento(null,{tipo:p.tipo||'gasto',monto:p.monto,cuentaId:p.cuentaId||D.cuentas[0].id,categoria:p.categoria,comercio:p.nombre}); }
@@ -922,7 +942,7 @@ function abrirPresupuesto(id){
     '<div id="bTagBox" style="'+(b.clase==='etiqueta'?'':'display:none')+'"><div class="field"><label>Etiqueta</label><input id="bTag" list="dlTags2" value="'+esc(b.clase==='etiqueta'?b.objetivo:'')+'" placeholder="Ej. Viaje Panamá"><datalist id="dlTags2">'+todasTags().map(function(t){return '<option value="'+esc(t)+'">'}).join('')+'</datalist><div class="hint">Ponle esta etiqueta a los gastos del viaje y se suman aquí.</div></div>'+
     '<div class="two"><div class="field"><label>Desde</label><input id="bDesde" type="date" value="'+esc(b.desde)+'"></div><div class="field"><label>Hasta</label><input id="bHasta" type="date" value="'+esc(b.hasta)+'"></div></div></div>'+
     '<div class="two"><div class="field"><label>Límite</label><input id="bMonto" inputmode="decimal" value="'+esc(b.monto)+'"></div><div class="field"><label>Moneda</label>'+selMoneda('bMoneda',b.moneda)+'</div></div>'+
-    '<div class="actions">'+(id?'<button class="btn danger" onclick="srv(\'eliminarElemento\',[\'Presupuestos\',\''+id+'\'],function(d){set(d);cerrar();toast(\'Eliminado\')})">Eliminar</button>':'')+'<button class="btn" onclick="guardarPresupuesto(\''+(id||'')+'\')">Guardar</button></div>');
+    '<div class="actions">'+(id?'<button class="btn danger" onclick="borrarElemYa(\'Presupuestos\',\''+id+'\')">Eliminar</button>':'')+'<button class="btn" onclick="guardarPresupuesto(\''+(id||'')+'\')">Guardar</button></div>');
 }
 function claseB(c){ window._bClase=c; document.getElementById('bc1').classList.toggle('on',c==='categoria'); document.getElementById('bc2').classList.toggle('on',c==='etiqueta');
   document.getElementById('bCatBox').style.display=c==='categoria'?'':'none'; document.getElementById('bTagBox').style.display=c==='etiqueta'?'':'none'; }
@@ -930,7 +950,7 @@ function guardarPresupuesto(id){
   var c=window._bClase, b={id:id,nombre:val('bNombre').trim(),clase:c,objetivo:c==='categoria'?val('bCat'):val('bTag').trim(),monto:num(val('bMonto')),moneda:val('bMoneda'),desde:c==='etiqueta'?val('bDesde'):'',hasta:c==='etiqueta'?val('bHasta'):''};
   if(!b.objetivo||!(b.monto>0)) return toast('Completa la categoría o etiqueta y el límite');
   if(!b.nombre) b.nombre=b.objetivo;
-  srv('guardarElemento',['Presupuestos',b],function(d){ set(d); cerrar(); toast('Presupuesto guardado'); });
+  guardarElemYa('Presupuestos',b,'Presupuesto guardado');
 }
 
 /* --- portafolio --- */
@@ -942,12 +962,12 @@ function abrirActivo(id){
     '<div class="field"><label>Valor actual (opcional)</label><input id="aValor" inputmode="decimal" value="'+esc(a.valorActual)+'"><div class="hint">Cuánto vale hoy. Si lo dejas vacío, se usa lo que has invertido.</div></div>'+
     '<div class="field"><label>Nota</label><input id="aNota" value="'+esc(a.nota)+'" placeholder="Ej. en Binance"></div>'+
     '<div class="field"><label>Color</label>'+swatches('aColor',a.color||'#CA8A04')+'</div>'+
-    '<div class="actions">'+(id?'<button class="btn danger" onclick="srv(\'eliminarElemento\',[\'Portafolio\',\''+id+'\'],function(d){set(d);cerrar();toast(\'Eliminada\')})">Eliminar</button>':'')+'<button class="btn" onclick="guardarActivo(\''+(id||'')+'\')">Guardar</button></div>');
+    '<div class="actions">'+(id?'<button class="btn danger" onclick="borrarElemYa(\'Portafolio\',\''+id+'\')">Eliminar</button>':'')+'<button class="btn" onclick="guardarActivo(\''+(id||'')+'\')">Guardar</button></div>');
 }
 function guardarActivo(id){
   var a={id:id,nombre:val('aNombre').trim(),tipo:val('aTipo'),moneda:val('aMoneda'),valorActual:val('aValor').trim()===''?'':num(val('aValor')),nota:val('aNota').trim(),color:window._aColor};
   if(!a.nombre) return toast('Ponle un nombre');
-  srv('guardarElemento',['Portafolio',a],function(d){ set(d); cerrar(); toast('Inversión guardada'); });
+  guardarElemYa('Portafolio',a,'Inversión guardada');
 }
 function verActivo(id){
   var a=D.portafolio.filter(function(x){return x.id===id})[0], iv=invertido(a), vl=valorActivo(a), g=vl-iv;
@@ -987,8 +1007,8 @@ function abrirCategoria(nombre){
     '<div class="field"><label>Tipo</label><select id="kTipo"><option value="gasto"'+(k.tipo!=='ingreso'?' selected':'')+'>Gasto</option><option value="ingreso"'+(k.tipo==='ingreso'?' selected':'')+'>Ingreso</option></select></div>'+
     '<div class="field"><label>Color</label>'+swatches('kColor',k.color)+'</div>'+
     (nombre?'<div class="hint">Si le cambias el nombre, se actualiza en todos tus movimientos.</div>':'')+
-    '<div class="actions">'+(nombre?'<button class="btn danger" onclick="srv(\'eliminarCategoria\',[\''+q(nombre)+'\'],function(d){set(d);cerrar();toast(\'Categoría eliminada; sus movimientos quedan por categorizar\')})">Eliminar</button>':'')+
-    '<button class="btn" onclick="srv(\'guardarCategoria\',[\''+q(nombre||'')+'\',{nombre:val(\'kNombre\').trim(),icono:val(\'kIcono\').trim(),tipo:val(\'kTipo\'),color:window._kColor}],function(d){set(d);cerrar();toast(\'Categoría guardada\')})">Guardar</button></div>');
+    '<div class="actions">'+(nombre?'<button class="btn danger" onclick="borrarCatYa(\''+q(nombre)+'\')">Eliminar</button>':'')+
+    '<button class="btn" onclick="guardarCatYa(\''+q(nombre||'')+'\')">Guardar</button></div>');
 }
 
 /* =================== atajos (?agregar=gasto&monto=5000&cuenta=efectivo&categoria=comida&guardar=1) =================== */

@@ -3,7 +3,7 @@ try { importScripts('https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.sw.js')
 
 // Guarda la app en el teléfono para que abra rápido y funcione con mala señal.
 // Siempre intenta bajar la versión más nueva primero; si no hay internet, usa la guardada.
-const VERSION = 'billetera-2-6-2';
+const VERSION = 'billetera-2-7';
 const ARCHIVOS = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
