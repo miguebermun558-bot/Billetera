@@ -728,6 +728,7 @@ function cargarOneSignal(){
     try {
       await OneSignal.init({ appId: D.config.osAppId, serviceWorkerPath: carpeta.replace(/^\//,'')+'sw.js', serviceWorkerParam: { scope: carpeta } });
       window._os=OneSignal; estadoPush();
+      OneSignal.User.PushSubscription.addEventListener('change', function(){ estadoPush(); });
     } catch(e){ var el=document.getElementById('osEstado'); if(el) el.textContent='No se pudo iniciar: '+(e&&e.message||e); }
   });
   var sc=document.createElement('script'); sc.src='https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js'; sc.defer=true; document.head.appendChild(sc);
@@ -738,8 +739,14 @@ function estadoPush(){
   if(!standalone){ el.textContent='Abre la app desde su ícono en la pantalla de inicio (no desde Safari) para permitir las notificaciones.'; if(b) b.style.display='none'; return; }
   if(!window._os){ el.textContent='Cargando…'; return; }
   var ok = window._os.Notifications.permission && window._os.User.PushSubscription.optedIn;
-  el.textContent = ok ? 'Este teléfono recibe las notificaciones ✓' : 'Falta permitir las notificaciones en este teléfono.';
+  var subId = window._os.User.PushSubscription.id;
+  el.textContent = ok ? (subId ? 'Este teléfono recibe las notificaciones ✓' : 'Terminando de registrar este teléfono…') : 'Falta permitir las notificaciones en este teléfono.';
   if(b) b.style.display = ok ? 'none' : '';
+  // Le dice al motor a qué teléfono enviar (una vez por suscripción)
+  if(ok && subId && String(D.config.osSubs||'').split(',').indexOf(subId)<0 && !estadoPush._enviando){
+    estadoPush._enviando=true;
+    srv('registrarSuscripcion',[subId],function(d){ estadoPush._enviando=false; setSuave(d); },function(){ estadoPush._enviando=false; });
+  }
 }
 function pedirPermisoPush(){
   if(!window._os){ toast('Un momento, cargando…'); return; }
