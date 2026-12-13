@@ -334,6 +334,8 @@ function pintarChrome(){
 function ir(t){ S.tab=t; render(); window.scrollTo(0,0); }
 
 function render(){
+  if(typeof cargarOneSignal==='function') cargarOneSignal();
+  setTimeout(function(){ if(typeof estadoPush==='function') estadoPush(); }, 0);
   var v=document.getElementById('view');
   if(D.nuevo){ document.getElementById('hdr').innerHTML=''; document.getElementById('nav').style.display='none'; v.innerHTML=vBienvenida(); return; }
   document.getElementById('nav').style.display='';
@@ -660,12 +662,31 @@ function vAjustes(){
      '<div class="set"><div class="mid"><div class="t">Avisarme con</div></div><select style="width:auto" onchange="srv(\'guardarConfig\',[{notifDias:this.value}],set)">'+[['0','El mismo día'],['1','1 día antes'],['2','2 días antes'],['3','3 días antes'],['7','1 semana antes']].map(function(o){return '<option value="'+o[0]+'"'+(String(c.notifDias)===o[0]?' selected':'')+'>'+o[1]+'</option>'}).join('')+'</select></div>'+
      interruptor('Movimientos por categorizar', 'Si tienes pendientes', c.notifPendientes==='si', 'srv(\'guardarConfig\',[{notifPendientes:this.checked?\'si\':\'no\'}],set)')+
      interruptor('Presupuestos', 'Cuando llegues al 90%', c.notifPresupuesto==='si', 'srv(\'guardarConfig\',[{notifPresupuesto:this.checked?\'si\':\'no\'}],set)')+
-     '<h3 style="margin:18px 0 4px;font-size:15px">Aviso en el teléfono por cada movimiento</h3><div class="muted small">Un aviso corto apenas la app lea un correo del banco: «Gasto colones · BAC» «-₡5 000 · CORAL». Llega con la app gratuita <b>ntfy</b>.</div>'+
-     interruptor('Avisos al teléfono', c.pushActivo==='si'?'Activados':'Apagados', c.pushActivo==='si', 'srv(\'activarPush\',[this.checked],set)')+
-     (c.pushActivo==='si'&&c.pushTema?'<ol class="small" style="padding-left:18px;margin:8px 0;color:var(--muted)"><li>Instala <a target="_blank" href="https://apps.apple.com/app/ntfy/id1625396347">ntfy</a> del App Store y acepta las notificaciones.</li><li>En ntfy toca <b>+</b>, pega este canal y toca Subscribe:</li></ol>'+
-       '<div class="set"><div class="mid"><code>'+esc(c.pushTema)+'</code></div><button class="btn ghost" onclick="copiar(\''+q(c.pushTema)+'\')">Copiar</button></div>'+
-       '<button class="btn ghost block" onclick="srv(\'probarPush\',[],function(d){set(d);toast(\'Aviso enviado: revisa tu teléfono\')})">Enviar aviso de prueba</button>'+
-       '<div class="hint">El canal es un nombre secreto y largo, solo tuyo. El aviso pasa por el servicio de ntfy (solo el monto y el comercio, nada más). Si lo apagas, no se envía nada.</div>':'')+'</div>';
+     '<h3 style="margin:18px 0 4px;font-size:15px">Notificaciones de la app</h3><div class="muted small">Llegan con el ícono y el nombre de tu Billetera, como cualquier app. Funcionan en la app instalada de GitHub (iPhone con iOS 16.4 o más).</div>'+
+     (c.osAppId?
+       '<div class="set"><div class="mid"><div class="t">OneSignal conectado ✓</div><div class="muted small" id="osEstado">'+(ES_PWA?'Revisando este teléfono…':'Abre la app instalada (GitHub) en tu iPhone para permitir las notificaciones.')+'</div></div></div>'+
+       (ES_PWA?'<button class="btn block" id="osBtn" onclick="pedirPermisoPush()">Permitir notificaciones en este teléfono</button>':'')+
+       interruptor('Avisos al teléfono', c.pushActivo==='si'?'Activados':'Apagados', c.pushActivo==='si', 'srv(\'guardarConfig\',[{pushActivo:this.checked?\'si\':\'no\'}],set)')+
+       '<div class="two" style="margin-top:8px"><button class="btn ghost" onclick="srv(\'probarPush\',[],function(d){set(d);toast(\'Aviso enviado\')})">Enviar prueba</button><button class="btn danger" onclick="srv(\'quitarOneSignal\',[],function(d){set(d);toast(\'OneSignal quitado\')})">Quitar</button></div>'
+      :
+       '<div class="field" style="margin-top:10px"><label>App ID de OneSignal</label><input id="osId" placeholder="1234abcd-12ab-34cd-56ef-1234567890ab" autocapitalize="off" autocorrect="off" spellcheck="false"></div>'+
+       '<div class="field"><label>API Key de OneSignal</label><input id="osKey" placeholder="os_v2_app_…" autocapitalize="off" autocorrect="off" spellcheck="false"></div>'+
+       '<button class="btn block" onclick="srv(\'guardarOneSignal\',[val(\'osId\'),val(\'osKey\')],function(d){set(d);toast(\'Guardado. Ahora permite las notificaciones en tu iPhone\')})">Guardar</button>')+
+     '<h3 style="margin:18px 0 4px;font-size:15px">Aviso en el teléfono por cada movimiento</h3><div class="muted small">Un aviso corto apenas la app lea un correo del banco: «🔴 Gasto colones · BAC» «-₡5 000 · CORAL». Llega por <b>Telegram</b>, desde tu propio bot privado.</div>'+
+     (c.tgToken?
+       '<div class="set"><div class="mid"><div class="t">Telegram vinculado ✓</div></div></div>'+
+       interruptor('Avisos al teléfono', c.pushActivo==='si'?'Activados':'Apagados', c.pushActivo==='si', 'srv(\'guardarConfig\',[{pushActivo:this.checked?\'si\':\'no\'}],set)')+
+       '<div class="two" style="margin-top:8px"><button class="btn ghost" onclick="srv(\'probarPush\',[],function(d){set(d);toast(\'Aviso enviado: revisa Telegram\')})">Enviar prueba</button><button class="btn danger" onclick="srv(\'desvincularTelegram\',[],function(d){set(d);toast(\'Telegram desvinculado\')})">Desvincular</button></div>'
+      :
+       '<ol class="small" style="padding-left:18px;margin:10px 0;color:var(--muted);line-height:1.5"><li>Instala <a target="_blank" href="https://apps.apple.com/app/telegram-messenger/id686449807">Telegram</a> si no lo tienes.</li>'+
+       '<li>Abre <a target="_blank" href="https://t.me/BotFather"><b>@BotFather</b></a>, toca Iniciar y escríbele <code>/newbot</code>.</li>'+
+       '<li>Ponle un nombre (ej. <i>Mi Billetera</i>) y un usuario que termine en <i>bot</i> (ej. <i>santi_billetera_bot</i>).</li>'+
+       '<li>BotFather te da un <b>token</b> (algo como <code>123456:ABC-def…</code>). Cópialo y pégalo aquí abajo.</li>'+
+       '<li>Toca el enlace de tu bot que te dio BotFather, luego <b>Iniciar</b>, y escríbele <b>hola</b>.</li>'+
+       '<li>Vuelve aquí y toca <b>Vincular</b>.</li></ol>'+
+       '<div class="field"><input id="tgTok" placeholder="Pega aquí el token de BotFather" autocapitalize="off" autocorrect="off" spellcheck="false"></div>'+
+       '<button class="btn block" onclick="srv(\'vincularTelegram\',[val(\'tgTok\')],function(d){set(d);toast(\'¡Vinculado! Revisa Telegram\')})">Vincular</button>')+
+     '<div class="hint">El bot es solo tuyo y solo te escribe a ti. El aviso pasa por Telegram (solo el monto y el comercio). Puedes apagarlo cuando quieras.</div></div>';
   // atajos
   var urlAdd=(D.url||'')+'?agregar=gasto';
   h+='<div class="card"><h3 style="margin:0 0 6px;font-size:15px">Atajos rápidos</h3><div class="muted small" style="margin-bottom:10px">Para anotar un gasto en efectivo en segundos, sin navegar por la app.</div>'+
@@ -696,6 +717,35 @@ function vAjustes(){
      '<div class="hint" style="text-align:center;margin-top:12px">Mi Billetera '+esc(D.version||'')+'</div></div>';
   return h+'</div>';
 }
+/* --- notificaciones propias (OneSignal) en la app instalada --- */
+var osCargado=false;
+function cargarOneSignal(){
+  if(!ES_PWA || osCargado || !D || !D.config || !D.config.osAppId) return;
+  osCargado=true;
+  var carpeta=location.pathname.replace(/[^/]*$/,'');   // "/Billetera/"
+  window.OneSignalDeferred = window.OneSignalDeferred || [];
+  OneSignalDeferred.push(async function(OneSignal){
+    try {
+      await OneSignal.init({ appId: D.config.osAppId, serviceWorkerPath: carpeta.replace(/^\//,'')+'sw.js', serviceWorkerParam: { scope: carpeta } });
+      window._os=OneSignal; estadoPush();
+    } catch(e){ var el=document.getElementById('osEstado'); if(el) el.textContent='No se pudo iniciar: '+(e&&e.message||e); }
+  });
+  var sc=document.createElement('script'); sc.src='https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js'; sc.defer=true; document.head.appendChild(sc);
+}
+function estadoPush(){
+  var el=document.getElementById('osEstado'), b=document.getElementById('osBtn'); if(!el) return;
+  var standalone = window.navigator.standalone || matchMedia('(display-mode: standalone)').matches;
+  if(!standalone){ el.textContent='Abre la app desde su ícono en la pantalla de inicio (no desde Safari) para permitir las notificaciones.'; if(b) b.style.display='none'; return; }
+  if(!window._os){ el.textContent='Cargando…'; return; }
+  var ok = window._os.Notifications.permission && window._os.User.PushSubscription.optedIn;
+  el.textContent = ok ? 'Este teléfono recibe las notificaciones ✓' : 'Falta permitir las notificaciones en este teléfono.';
+  if(b) b.style.display = ok ? 'none' : '';
+}
+function pedirPermisoPush(){
+  if(!window._os){ toast('Un momento, cargando…'); return; }
+  window._os.Notifications.requestPermission().then(function(){ return window._os.User.PushSubscription.optIn(); }).then(function(){ estadoPush(); toast('¡Listo! Toca «Enviar prueba»'); }).catch(function(e){ toast('No se pudo: '+(e&&e.message||e)); });
+}
+
 function interruptor(t, s, on, fn){ return '<div class="set"><div class="mid"><div class="t">'+esc(t)+'</div>'+(s?'<div class="muted small">'+esc(s)+'</div>':'')+'</div><label class="switch"><input type="checkbox"'+(on?' checked':'')+' onchange="'+fn+'"><span></span></label></div>'; }
 function cambiarTema(c){ D.config=Object.assign({},D.config,c); aplicarTema(); render(); srv('guardarConfig',[c],function(d){ D=d; }); }
 function toggleWidget(w,on){ var ws=String(cfg().widgets||'').split(',').filter(Boolean).filter(function(x){return x!==w}); if(on) ws.push(w);
