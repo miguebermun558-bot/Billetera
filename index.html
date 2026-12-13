@@ -365,7 +365,7 @@ function fila(m, conCuenta){
     '<div class="mid"><div class="t">'+esc(m.comercio||nombreCat(m.categoria))+'</div>'+
     '<div class="s">'+esc(nombreCat(m.categoria))+(m.estado==='pendiente'?'<span class="pill">por revisar</span>':'')+
     t.map(function(x){return '<span class="pill tag">'+esc(x)+'</span>'}).join('')+
-    (conCuenta?' · '+esc(c.nombre):'')+(hora?' · '+hora:'')+(m.nota?' · '+esc(m.nota):'')+'</div></div>'+
+    (conCuenta?' · '+esc(c.nombre):'')+(hora?' · '+hora:'')+(m.montoOriginal?' · '+fmt(m.montoOriginal,m.monedaOriginal)+' (TC '+Number(m.tipoCambio).toLocaleString('es-CR')+')':'')+(m.nota?' · '+esc(m.nota):'')+'</div></div>'+
     '<div class="amt '+(neutra(m)?'n':m.tipo==='ingreso'?'i':'g')+'">'+(m.tipo==='ingreso'?'+':'-')+fmt(m.monto,m.moneda)+'</div></div>';
 }
 function tarjetaCuenta(c){
@@ -388,6 +388,8 @@ function vInicio(){
   var tot=totalesCuentas();
   h+='<div class="totals">'+['CRC','USD','EUR'].filter(function(k){return tot[k]!==undefined}).map(function(k){
     return '<div class="card"><div class="lbl">Total en '+({CRC:'colones',USD:'dólares',EUR:'euros'})[k]+'</div><div class="val">'+fmt(tot[k],k)+'</div></div>'; }).join('')+'</div>';
+  var tc=D.tc&&+D.tc.valor;
+  if(tc && tot.CRC!==undefined && tot.USD!==undefined) h+='<div class="muted small" style="margin:8px 2px 0">Todo junto ≈ <b style="color:var(--ink)">'+fmt(tot.CRC+tot.USD*tc,'CRC')+'</b> o <b style="color:var(--ink)">'+fmt(tot.CRC/tc+tot.USD,'USD')+'</b> · tipo de cambio ₡'+tc.toLocaleString('es-CR')+'</div>';
   var p=pendientes();
   if(p.length) h+='<button class="alert" onclick="abrirPendientes()"><span class="c">'+p.length+'</span> Movimientos por categorizar. Toca para revisarlos.</button>';
   var ws=String(cfg().widgets||'').split(',').filter(Boolean);
@@ -607,6 +609,14 @@ function vAjustes(){
      ['gasto','ingreso'].map(function(t){ return '<div class="small muted" style="margin:10px 0 4px;font-weight:650">'+(t==='gasto'?'Gastos':'Ingresos')+'</div><div class="chips">'+D.categorias.filter(function(k){return k.tipo===t}).map(function(k){
        return '<button class="chip" onclick="abrirCategoria(\''+q(k.nombre)+'\')"><span>'+esc(k.icono||'•')+'</span>'+esc(k.nombre)+'</button>'; }).join('')+'</div>'; }).join('')+
      '<div class="hint" style="margin-top:10px">Las etiquetas (ej. «Viaje Panamá», «Trabajo») se escriben al agregar un movimiento y sirven para filtrar y para presupuestos.</div></div>';
+  // tipo de cambio
+  var tcv=D.tc&&+D.tc.valor, otraMon=D.movimientos.filter(function(m){ var k=cuenta(m.cuentaId); return k.moneda && m.moneda!==k.moneda && !m.montoOriginal && /^(CRC|USD)$/.test(m.moneda) && /^(CRC|USD)$/.test(k.moneda); }).length;
+  h+='<div class="card"><h3 style="margin:0 0 6px;font-size:15px">Tipo de cambio</h3><div class="muted small" style="margin-bottom:10px">Cuando pagas en colones con una tarjeta de dólares (o al revés), la app lo convierte a la moneda de la cuenta y guarda el monto original.</div>'+
+     '<div class="big" style="margin-bottom:2px">'+(tcv?'₡'+tcv.toLocaleString('es-CR'):'—')+'</div><div class="muted small" style="margin-bottom:12px">'+(D.tc&&D.tc.fuente==='manual'?'Tipo de cambio manual':'Venta oficial del BCCR'+(D.tc&&D.tc.fecha?' · '+esc(D.tc.fecha):''))+'</div>'+
+     '<div class="seg" style="margin-bottom:10px"><button class="'+(c.tcModo!=='manual'?'on':'')+'" onclick="srv(\'guardarConfig\',[{tcModo:\'auto\'}],set)">Automático</button><button class="'+(c.tcModo==='manual'?'on':'')+'" onclick="srv(\'guardarConfig\',[{tcModo:\'manual\',tcManual:cfg().tcManual||String(tcv||\'\')}],set)">Manual</button></div>'+
+     (c.tcModo==='manual'?'<div class="field" style="display:flex;gap:8px"><input id="tcMan" inputmode="decimal" value="'+esc(c.tcManual)+'" placeholder="Ej. 450"><button class="btn" onclick="srv(\'guardarConfig\',[{tcManual:String(num(val(\'tcMan\')))}],function(d){set(d);toast(\'Tipo de cambio guardado\')})">Guardar</button></div><div class="hint">Útil si quieres usar el tipo de cambio de tu banco, que puede ser un poco distinto al oficial.</div>':'')+
+     (otraMon?'<button class="btn ghost block" style="margin-top:10px" onclick="srv(\'convertirAnteriores\',[],function(r){set(r.datos);toast(r.corregidos+\' movimiento(s) convertidos\')})">Convertir '+otraMon+' movimiento(s) que quedaron en otra moneda</button>':'')+
+     '<div class="hint">Si tu estado de cuenta muestra un monto un poco distinto, abre el movimiento y corrígelo.</div></div>';
   // notificaciones
   h+='<div class="card"><h3 style="margin:0 0 4px;font-size:15px">Notificaciones</h3><div class="muted small">Cada mañana a las 7 te llega un correo a tu Gmail con los avisos del día (tu teléfono te lo notifica como cualquier correo). Si no hay nada que avisar, no llega nada.</div>'+
      interruptor('Pagos planeados', 'Antes de que venza un pago fijo', c.notifPlanes==='si', 'srv(\'guardarConfig\',[{notifPlanes:this.checked?\'si\':\'no\'}],set)')+
@@ -683,7 +693,7 @@ var F = {};
 function abrirMovimiento(id, pre){
   if(!D.cuentas.length){ toast('Primero crea una cuenta'); return abrirCuenta(); }
   var m=id?D.movimientos.filter(function(x){return x.id===id})[0]:null;
-  F = m ? {id:m.id, tipo:m.tipo, monto:m.monto, cuentaId:m.cuentaId, categoria:m.categoria, comercio:m.comercio, nota:m.nota, fecha:m.fecha, etiquetas:m.etiquetas, imagen:m.imagen||'', activoId:m.activoId||'', catOriginal:m.categoria, contra:'', banco:m.origen&&m.origen!=='manual'?m.origen:'', tarjeta:m.tarjeta, moneda:m.moneda}
+  F = m ? {id:m.id, tipo:m.tipo, monto:m.monto, cuentaId:m.cuentaId, categoria:m.categoria, comercio:m.comercio, nota:m.nota, fecha:m.fecha, etiquetas:m.etiquetas, imagen:m.imagen||'', activoId:m.activoId||'', montoOriginal:m.montoOriginal||'', monedaOriginal:m.monedaOriginal||'', tipoCambio:m.tipoCambio||'', catOriginal:m.categoria, contra:'', banco:m.origen&&m.origen!=='manual'?m.origen:'', tarjeta:m.tarjeta, moneda:m.moneda}
         : Object.assign({tipo:'gasto', monto:'', cuentaId:S.filtroCuenta||ultimaCuenta()||D.cuentas[0].id, categoria:'', comercio:'', nota:'', fecha:hoyTexto(), etiquetas:'', imagen:'', activoId:'', hacia:''}, pre||{});
   pintarMov();
 }
@@ -695,7 +705,8 @@ function pintarMov(){
   if(!edit) h+='<div class="seg" style="margin-bottom:14px">'+[['gasto','Gasto'],['ingreso','Ingreso'],['transferencia','Transferencia']].map(function(t){return '<button class="'+(F.tipo===t[0]?'on':'')+'" onclick="capturar();F.tipo=\''+t[0]+'\';F.categoria=\'\';pintarMov()">'+t[1]+'</button>'}).join('')+'</div>';
   if(banco) h+='<p class="muted small" style="margin-top:0">Leído del correo del '+esc(F.banco)+(F.tarjeta?' · ****'+esc(F.tarjeta):'')+'. Si cambias la categoría, la app lo recordará para este comercio.</p>';
   if(F.imagen) h+='<img class="receipt" src="'+F.imagen+'" alt="">';
-  h+='<div class="amount-in"><span>'+sim(F.moneda&&edit?F.moneda:c.moneda)+'</span><input id="f_monto" inputmode="decimal" placeholder="0" value="'+esc(F.monto)+'"'+(banco?' readonly':'')+' autocomplete="off"></div>';
+  h+='<div class="amount-in"><span>'+sim(F.moneda&&edit?F.moneda:c.moneda)+'</span><input id="f_monto" inputmode="decimal" placeholder="0" value="'+esc(F.monto)+'"'+(banco&&!F.montoOriginal?' readonly':'')+' autocomplete="off"></div>';
+  if(F.montoOriginal) h+='<p class="muted small" style="margin:-6px 0 12px">Original: <b>'+fmt(F.montoOriginal,F.monedaOriginal)+'</b> · tipo de cambio ₡'+Number(F.tipoCambio).toLocaleString('es-CR')+'. Si tu estado de cuenta dice otro monto, corrígelo arriba.</p>';
   h+='<div class="field"><label>'+(transf?'Desde':'Cuenta')+'</label><div class="chips scroll">'+D.cuentas.map(function(x){ return '<button class="chip'+(x.id===F.cuentaId?' on':'')+'" onclick="capturar();F.cuentaId=\''+x.id+'\';pintarMov()"><i style="background:'+esc(x.color)+'"></i>'+esc(x.nombre)+'</button>'; }).join('')+'</div></div>';
   if(transf){
     h+='<div class="field"><label>Hacia</label><div class="chips scroll">'+D.cuentas.filter(function(x){return x.id!==F.cuentaId}).map(function(x){ return '<button class="chip'+(x.id===F.hacia?' on':'')+'" onclick="capturar();F.hacia=\''+x.id+'\';pintarMov()"><i style="background:'+esc(x.color)+'"></i>'+esc(x.nombre)+'</button>'; }).join('')+'</div></div>';
@@ -892,7 +903,7 @@ function demo(fn,args,ok){
   if(!window._demo){
     var cats=[['Comida y bebidas','gasto','#E8833A','🍔'],['Supermercado','gasto','#F59E0B','🛒'],['Compras','gasto','#4A90D9','🛍️'],['Vivienda','gasto','#A0724B','🏠'],['Transporte','gasto','#7B8794','🚌'],['Vehículo y combustible','gasto','#C0392B','⛽'],['Vida y entretenimiento','gasto','#27AE60','🎉'],['Suscripciones','gasto','#9333EA','📺'],['Deporte y gimnasio','gasto','#14B8A6','🏋️'],['Comunicación e internet','gasto','#5D6D7E','📱'],['Viajes','gasto','#0891B2','✈️'],['Otros gastos','gasto','#95A5A6','📦'],['Salario','ingreso','#2E8B57','💼'],['Otros ingresos','ingreso','#3CB371','💰']];
     var y=mesActual(), pm=mesAnterior(y), pp=mesAnterior(pm);
-    window._demo={nuevo:false, usuario:'santiago@gmail.com', url:'https://script.google.com/macros/s/TU-APP/exec', hojaUrl:'', version:'2.0 (vista previa)', ultimaSync:'12/12 11:20',
+    window._demo={nuevo:false, tc:{valor:445.67,fecha:'2026-12-12',fuente:'BCCR'}, usuario:'santiago@gmail.com', url:'https://script.google.com/macros/s/TU-APP/exec', hojaUrl:'', version:'2.0 (vista previa)', ultimaSync:'12/12 11:20',
       config:{nombre:'Santiago',apodo:'Santi',foto:'',tema:'auto',color:'#0F766E',widgets:'mayor,meses,proximos,presupuestos,patrimonio,diario',notifPlanes:'si',notifDias:'1',notifPendientes:'si',notifPresupuesto:'si'},
       categorias:cats.map(function(c){return {nombre:c[0],tipo:c[1],color:c[2],icono:c[3]}}),
       cuentas:[{id:'a',nombre:'BAC colones',tipo:'Banco',moneda:'CRC',saldoInicial:'250000',tarjetas:'3247,1153',color:'#C8102E',principal:'BAC',desde:pp+'-01 00:00',imagen:''},
@@ -909,6 +920,7 @@ function demo(fn,args,ok){
       movimientos:[
         ['1',y+'-11 11:55','a','gasto',670,'CRC','CORAL FOUNDEVER SAN PE','','BAC','pendiente',''],
         ['17',y+'-11 15:20','a','ingreso',20000,'CRC','Depósito recibido','','BAC','pendiente',''],
+        ['18',y+'-11 18:05','b','gasto',0.44,'USD','PEAJE RUTA 27','Transporte','BAC','ok',''],
         ['2',y+'-10 18:20','a','gasto',28500,'CRC','SERVICENTRO LA GALERA','Vehículo y combustible','BAC','ok',''],
         ['3',y+'-09 13:05','a','gasto',18900,'CRC','AUTOMERCADO HEREDIA','Supermercado','BAC','ok',''],
         ['4',y+'-08 09:43','b','gasto',180,'USD','COPA AIRLINES','Viajes','BAC','ok','Viaje Panamá'],
@@ -924,7 +936,7 @@ function demo(fn,args,ok){
         ['14',pm+'-05 08:00','a','ingreso',650000,'CRC','Salario','Salario','manual','ok',''],
         ['15',pm+'-01 10:00','a','gasto',185000,'CRC','Alquiler','Vivienda','manual','ok',''],
         ['16',pp+'-12 10:00','a','gasto',290000,'CRC','Varios','Compras','manual','ok','']
-      ].map(function(r){return {id:r[0],fecha:r[1],cuentaId:r[2],tipo:r[3],monto:String(r[4]),moneda:r[5],comercio:r[6],categoria:r[7],nota:'',origen:r[8],tarjeta:r[8]==='BAC'?(r[2]==='b'?'1319':'3247'):'',estado:r[9],etiquetas:r[10],imagen:'',activoId:r[0]==='12'?'i1':''}})};
+      ].map(function(r){return {id:r[0],fecha:r[1],cuentaId:r[2],tipo:r[3],monto:String(r[4]),moneda:r[5],comercio:r[6],categoria:r[7],nota:'',origen:r[8],tarjeta:r[8]==='BAC'?(r[2]==='b'?'1319':'3247'):'',estado:r[9],etiquetas:r[10],imagen:'',activoId:r[0]==='12'?'i1':'', montoOriginal:r[0]==='18'?'196':'', monedaOriginal:r[0]==='18'?'CRC':'', tipoCambio:r[0]==='18'?'445.67':''}})};
   }
   var X=window._demo, copia=function(){return JSON.parse(JSON.stringify(X))}, nid=function(){return String(Date.now())+Math.round(Math.random()*999)};
   var a=args||[];

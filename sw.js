@@ -1,6 +1,6 @@
 // Guarda la app en el teléfono para que abra rápido y funcione con mala señal.
 // Siempre intenta bajar la versión más nueva primero; si no hay internet, usa la guardada.
-const VERSION = 'billetera-v2';
+const VERSION = 'billetera-v3';
 const ARCHIVOS = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
