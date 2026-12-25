@@ -306,6 +306,7 @@ function srv(fn, args, ok, fail){
 }
 function set(d){ D = d; aplicarTema(); render(); guardarLocal(); }
 
+var VERSION_APP='3.4', errorMotor='';
 /* Copia local en este dispositivo: la app abre al instante con lo último que viste y luego se actualiza sola */
 var CLAVE_LOCAL='billetera_datos_v2', ultimaActualizacion=0, sincronizando=false;
 function guardarLocal(){ clearTimeout(guardarLocal._t); guardarLocal._t=setTimeout(function(){ try { if(D && !D.nuevo) localStorage.setItem(CLAVE_LOCAL, JSON.stringify(D)); } catch(e){ try { localStorage.removeItem(CLAVE_LOCAL); } catch(e2){} } }, 300); }
@@ -325,7 +326,7 @@ function init(){
 function actualizar(silencioso){
   if(sincronizando || !D || D.nuevo) return;
   sincronizando=true; syncBtn(true);
-  var listo=function(r){ sincronizando=false; ultimaActualizacion=Date.now(); syncBtn(false);
+  var listo=function(r){ errorMotor=''; sincronizando=false; ultimaActualizacion=Date.now(); syncBtn(false);
     if(silencioso) setSuave(r.datos); else set(r.datos);
     var x=r.resultado||{};
     if(silencioso){ if(x.nuevos) toast(x.nuevos+' movimiento(s) nuevo(s) de tus correos'+(x.pendientes?', '+x.pendientes+' por categorizar':'')); return; }
@@ -333,7 +334,10 @@ function actualizar(silencioso){
     if(x.pendientes) m += ', '+x.pendientes+' por categorizar';
     if(x.hayMas) m += '. Quedan más correos, toca de nuevo.';
     toast(m); };
-  srv('sincronizarAhora',[],listo,function(e){ sincronizando=false; syncBtn(false); if(!silencioso) toast((e&&e.message)||'No se pudo actualizar'); });
+  srv('sincronizarAhora',[],listo,function(e){
+    var msj=(e&&e.message)||'No se pudo actualizar'; errorMotor=msj; if(!silencioso) toast(msj);
+    // Aunque falle la lectura de correos, trae los datos guardados
+    srv('obtenerDatos',[],function(d){ sincronizando=false; syncBtn(false); setSuave(d); },function(){ sincronizando=false; syncBtn(false); pintarChrome(); }); });
 }
 function sync(){ actualizar(false); }
 // Al volver a la app (desde otra app o el inicio del teléfono) se actualiza sola
@@ -413,7 +417,7 @@ function pintarChrome(){
   var c=cfg(), nombre=c.apodo||c.nombre||'', ini=(nombre||D.usuario||'?').charAt(0).toUpperCase();
   document.getElementById('hdr').innerHTML =
     '<button class="who" onclick="ir(\'ajustes\')" aria-label="Ajustes y perfil"><div class="avatar" style="'+(c.foto?'background-image:url('+c.foto+');':'')+'">'+(c.foto?'':esc(ini))+'</div>'+
-    '<div style="min-width:0"><h1>'+(nombre?'Hola, '+esc(nombre):'Mi Billetera')+'</h1><small>'+(D.ultimaSync?'Correos leídos '+D.ultimaSync:'Toca ⟳ para leer tus correos')+'</small></div></button>'+
+    '<div style="min-width:0"><h1>'+(nombre?'Hola, '+esc(nombre):'Mi Billetera')+'</h1><small'+(errorMotor?' style="color:var(--gasto)"':'')+'>'+(errorMotor?'No se actualizó: '+esc(errorMotor):D.ultimaSync?'Correos leídos '+D.ultimaSync:'Toca ⟳ para leer tus correos')+'</small></div></button>'+
     '<div style="display:flex;gap:8px"><button class="iconbtn" onclick="abrirChat()" aria-label="Asistente de IA">'+I_CHAT+'</button><button class="iconbtn'+(sincronizando||guardandoN>0?' spin':'')+'" id="btnSync" onclick="sync()" aria-label="Leer correos">'+I.sync+'</button></div>';
   var tabs=[['inicio','Inicio'],['movs','Movimientos'],['resumen','Resumen'],['planes','Planes'],['cuentas','Cuentas']];
   document.getElementById('nav').innerHTML = tabs.map(function(t){
@@ -1095,7 +1099,7 @@ function vAjustes(){
      (D.hojaUrl?'<a class="btn ghost block" style="display:block;text-align:center;text-decoration:none" target="_blank" href="'+esc(D.hojaUrl)+'">Ver mis datos en Google Sheets</a>':'')+'</div>';
   h+='<div class="card"><h3 style="margin:0 0 6px;font-size:15px">Sesión</h3><div class="muted small">Entraste con <b>'+esc(D.usuario||'tu cuenta de Google')+'</b>. Para usar otra cuenta, cierra la sesión de Google en el navegador y vuelve a abrir la app.</div>'+
      '<a class="btn danger block" style="display:block;text-align:center;text-decoration:none;margin-top:12px" target="_blank" href="https://accounts.google.com/Logout">Cerrar sesión de Google</a>'+
-     '<div class="hint" style="text-align:center;margin-top:12px">Mi Billetera '+esc(D.version||'')+'</div></div>';
+     '<div class="hint" style="text-align:center;margin-top:12px">App '+VERSION_APP+' · Motor de Google '+esc(D.version||'—')+(D.version&&D.version.slice(0,3)!==VERSION_APP&&CONECTADO?'<br>Falta publicar la versión '+VERSION_APP+' en Google':'')+(errorMotor?'<br>'+esc(errorMotor):'')+'</div></div>';
   return h+'</div>';
 }
 /* --- notificaciones propias (OneSignal) en la app instalada --- */
@@ -1441,7 +1445,7 @@ function demo(fn,args,ok){
   if(!window._demo){
     var cats=[['Comida y bebidas','gasto','#E8833A','🍔'],['Supermercado','gasto','#F59E0B','🛒'],['Compras','gasto','#4A90D9','🛍️'],['Vivienda','gasto','#A0724B','🏠'],['Transporte','gasto','#7B8794','🚌'],['Vehículo y combustible','gasto','#C0392B','⛽'],['Vida y entretenimiento','gasto','#27AE60','🎉'],['Suscripciones','gasto','#9333EA','📺'],['Deporte y gimnasio','gasto','#14B8A6','🏋️'],['Comunicación e internet','gasto','#5D6D7E','📱'],['Viajes','gasto','#0891B2','✈️'],['Otros gastos','gasto','#95A5A6','📦'],['Salario','ingreso','#2E8B57','💼'],['Otros ingresos','ingreso','#3CB371','💰']];
     var y=mesActual(), pm=mesAnterior(y), pp=mesAnterior(pm);
-    window._demo={nuevo:false, tc:{valor:445.67,compra:440.2,bancos:{BAC:{compra:442,venta:456,hora:'2026-12-25 15:00'},BN:{compra:440,venta:454,hora:'2026-12-25 15:00'}},fecha:'2026-12-12',fuente:'BCCR'}, usuario:'santiago@gmail.com', url:'https://script.google.com/macros/s/TU-APP/exec', hojaUrl:'', version:'3.3 (vista previa)', ultimaSync:'12/12 11:20',
+    window._demo={nuevo:false, tc:{valor:445.67,compra:440.2,bancos:{BAC:{compra:442,venta:456,hora:'2026-12-25 15:00'},BN:{compra:440,venta:454,hora:'2026-12-25 15:00'}},fecha:'2026-12-12',fuente:'BCCR'}, usuario:'santiago@gmail.com', url:'https://script.google.com/macros/s/TU-APP/exec', hojaUrl:'', version:'3.4', ultimaSync:'12/12 11:20',
       config:{nombre:'Santiago',apodo:'Santi',foto:'',tema:'auto',color:'#0F766E',widgets:'mayor,proximos,presupuestos,patrimonio,diario',notifPlanes:'si',notifDias:'1',notifPendientes:'si',notifPresupuesto:'si'},
       categorias:cats.map(function(c){return {nombre:c[0],tipo:c[1],color:c[2],icono:c[3]}}),
       cuentas:[{id:'a',nombre:'BAC colones',tipo:'Banco',moneda:'CRC',saldoInicial:'250000',tarjetas:'3247',iban:'1153',color:'#C8102E',principal:'BAC',desde:pp+'-01 00:00',imagen:''},
@@ -1538,7 +1542,10 @@ function conectar(){
     function(e){ CFG_API=null; pantallaConexion(e.message); });
 }
 function desconectar(){ try { localStorage.removeItem('billetera_api'); localStorage.removeItem(CLAVE_LOCAL); } catch(e){} CFG_API=null; CONECTADO=false; D=null; pantallaConexion(); }
-if('serviceWorker' in navigator) window.addEventListener('load', function(){ navigator.serviceWorker.register('sw.js').catch(function(){}); });
+if('serviceWorker' in navigator) window.addEventListener('load', function(){ var habia=!!navigator.serviceWorker.controller, ya=false;
+  navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(function(r){ document.addEventListener('visibilitychange',function(){ if(document.visibilityState==='visible') r.update().catch(function(){}); }); }).catch(function(){});
+  // Al instalarse una versión nueva, la app se recarga sola una vez (si no estás escribiendo)
+  navigator.serviceWorker.addEventListener('controllerchange',function(){ if(!habia||ya) return; ya=true; (function f(){ if(D&&hayFormularioAbierto()) setTimeout(f,3000); else location.reload(); })(); }); });
 if(CONECTADO) init(); else pantallaConexion();
 </script>
 </body>
