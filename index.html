@@ -209,6 +209,27 @@ nav svg{width:22px;height:22px}
 .actions .btn{flex:1}
 .swatches{display:flex;gap:9px;flex-wrap:wrap;align-items:center}
 .swatches button{width:32px;height:32px;border-radius:50%;border:3px solid var(--card);box-shadow:0 0 0 1px var(--line)}
+#view .swatches button,.sheet .swatches button{flex:none}
+.swatches .mas{width:auto;height:34px;border-radius:99px;padding:0 14px;border:1px solid var(--line);box-shadow:none;background:var(--card2);font-size:14px;font-weight:550}
+.paleta{display:grid;grid-template-columns:repeat(auto-fill,34px);justify-content:start;margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
+.otro{display:flex!important;align-items:center;gap:10px;margin:14px 0 0!important;font-size:14px;cursor:pointer;color:var(--ink)!important}
+.otro input{width:44px;height:36px;padding:3px;border-radius:10px}
+/* menú del perfil */
+.mhead{display:flex;align-items:center;gap:12px;margin-bottom:6px}
+.mhead .avatar{width:52px;height:52px;font-size:20px}
+.mop{display:flex;align-items:center;gap:13px;width:100%;text-align:left;border:0;background:transparent;padding:12px 4px;min-height:60px;border-radius:14px}
+.mop+.mop{border-top:1px solid var(--line);border-radius:0}
+.mop .mi{width:40px;height:40px;border-radius:13px;display:grid;place-items:center;flex:none;background:var(--brand-soft);color:var(--brand)}
+.mop .mi svg{width:21px;height:21px}
+.mop .mt{flex:1;min-width:0}.mop .mt b{display:block;font-weight:600}
+.mop .fl{color:var(--muted);font-size:20px}
+.mgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.mgrid button{display:flex;align-items:center;gap:9px;border:1px solid var(--line);background:var(--card);border-radius:14px;padding:10px 12px;min-height:52px;text-align:left;font-size:14px;font-weight:550}
+.mgrid svg{width:19px;height:19px;flex:none;color:var(--brand)}
+.una{max-width:640px;margin:0 auto}
+.una .card+.card{margin-top:12px}
+.una details{margin-top:4px}
+.una summary{cursor:pointer;padding:10px 0;font-weight:550;color:var(--brand)}
 .swatches button.on{box-shadow:0 0 0 2px var(--ink)}
 .tag{font-size:11px;color:var(--muted);border:1px solid var(--line);border-radius:6px;padding:1px 5px;margin-left:6px;font-weight:550}
 .cmp{font-size:12px;margin-top:2px}
@@ -306,7 +327,7 @@ function srv(fn, args, ok, fail){
 }
 function set(d){ D = d; aplicarTema(); render(); guardarLocal(); }
 
-var VERSION_APP='3.4.2', errorMotor='';
+var VERSION_APP='3.5', errorMotor='';
 /* Copia local en este dispositivo: la app abre al instante con lo último que viste y luego se actualiza sola */
 var CLAVE_LOCAL='billetera_datos_v2', ultimaActualizacion=0, sincronizando=false;
 function guardarLocal(){ clearTimeout(guardarLocal._t); guardarLocal._t=setTimeout(function(){ try { if(D && !D.nuevo) localStorage.setItem(CLAVE_LOCAL, JSON.stringify(D)); } catch(e){ try { localStorage.removeItem(CLAVE_LOCAL); } catch(e2){} } }, 300); }
@@ -400,23 +421,29 @@ function suave(hex,modo){
   var m=/^#?([0-9a-f]{6})$/i.exec(String(hex||'')); if(!m) return '#8A9390';
   var n=parseInt(m[1],16), r=(n>>16)/255, g=(n>>8&255)/255, b=(n&255)/255, mx=Math.max(r,g,b), mn=Math.min(r,g,b), d=mx-mn, l=(mx+mn)/2, h=0, st=d?d/(1-Math.abs(2*l-1)):0;
   if(d) h=mx===r?((g-b)/d+6)%6:mx===g?(b-r)/d+2:(r-g)/d+4;
-  st=Math.min(st,modo?.24:.34); l=modo==='l'?.36:modo==='d'?.66:Math.min(.58,Math.max(.46,l));
+  if(TONO==='vivo'){ if(!modo) return '#'+m[1]; l=modo==='l'?Math.min(l,.46):Math.max(l,.6); }
+  else { st=Math.min(st,modo?.24:.34); l=modo==='l'?.36:modo==='d'?.66:Math.min(.66,Math.max(.36,l)); }
   function f(k){ k=(k+h*2)%12; var a=st*Math.min(l,1-l), v=l-a*Math.max(-1,Math.min(k-3,9-k,1)); return ('0'+Math.round(v*255).toString(16)).slice(-2); }
-  return '#'+f(0)+f(8)+f(4);
+  function hx(){ return '#'+f(0)+f(8)+f(4); }
+  // Que el texto encima del color siempre se lea bien
+  if(modo) for(var i=0;i<40;i++){ var L=luz(hx()); if(modo==='l'?1.05/(L+.05)>=4.6:(L+.05)/.0615>=5) break; l+=modo==='l'?-.015:.015; }
+  return hx();
 }
+var TONO='suave';
+function luz(h){ var n=parseInt(h.slice(1),16); return [[n>>16,.2126],[n>>8&255,.7152],[n&255,.0722]].reduce(function(a,x){ var v=x[0]/255; return a+x[1]*(v<=.03928?v/12.92:Math.pow((v+.055)/1.055,2.4)); },0); }
 function aplicarTema(t){
   t = t || (D && D.config) || {};
-  var r=document.documentElement;
+  var r=document.documentElement; TONO=t.tonos==='vivo'?'vivo':'suave';
   if(t.tema==='claro') r.setAttribute('data-theme','light'); else if(t.tema==='oscuro') r.setAttribute('data-theme','dark'); else r.removeAttribute('data-theme');
   if(t.color){ r.style.setProperty('--bl', suave(t.color,'l')); r.style.setProperty('--bd', suave(t.color,'d')); }
-  try { localStorage.setItem('billetera_tema', JSON.stringify({tema:t.tema||'auto', color:t.color||''})); } catch(e){}
+  try { localStorage.setItem('billetera_tema', JSON.stringify({tema:t.tema||'auto', color:t.color||'',tonos:TONO})); } catch(e){}
 }
 
 /* =================== navegación =================== */
 function pintarChrome(){
   var c=cfg(), nombre=c.apodo||c.nombre||'', ini=(nombre||D.usuario||'?').charAt(0).toUpperCase();
   document.getElementById('hdr').innerHTML =
-    '<button class="who" onclick="ir(\'ajustes\')" aria-label="Ajustes y perfil"><div class="avatar" style="'+(c.foto?'background-image:url('+c.foto+');':'')+'">'+(c.foto?'':esc(ini))+'</div>'+
+    '<button class="who" onclick="abrirMenu()" aria-label="Perfil y ajustes"><div class="avatar" style="'+(c.foto?'background-image:url('+c.foto+');':'')+'">'+(c.foto?'':esc(ini))+'</div>'+
     '<div style="min-width:0"><h1>'+(nombre?'Hola, '+esc(nombre):'Mi Billetera')+'</h1><small'+(errorMotor?' style="color:var(--gasto)"':'')+'>'+(errorMotor?'No se actualizó: '+esc(errorMotor):D.ultimaSync?'Correos leídos '+D.ultimaSync:'Toca ⟳ para leer tus correos')+'</small></div></button>'+
     '<div style="display:flex;gap:8px"><button class="iconbtn" onclick="abrirChat()" aria-label="Asistente de IA">'+I_CHAT+'</button><button class="iconbtn'+(sincronizando||guardandoN>0?' spin':'')+'" id="btnSync" onclick="sync()" aria-label="Leer correos">'+I.sync+'</button></div>';
   var tabs=[['inicio','Inicio'],['movs','Movimientos'],['resumen','Resumen'],['planes','Planes'],['cuentas','Cuentas']];
@@ -1002,10 +1029,40 @@ function vCuentas(){
   return h;
 }
 
-/* =================== AJUSTES =================== */
+/* =================== PERFIL Y AJUSTES =================== */
+function ic(p){ return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+p+'</svg>'; }
+var AJ={
+  personalizar:['Personalización','Colores, modo día o noche e inicio',ic('<circle cx="12" cy="12" r="9"/><path d="M12 3v18M12 8h8M12 13h9M12 18h6"/>')],
+  atajos:['Atajos','Anotar con Siri o con un toque',ic('<path d="M13 3 5 14h6l-1 7 8-11h-6z"/>')],
+  perfil:['Mi perfil','Nombre, apodo y foto',ic('<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/>')],
+  privacidad:['Datos personales y privacidad','Dónde están tus datos y quién los ve',ic('<path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z"/><path d="M9 12l2 2 4-4"/>')],
+  ia:['Asistente de IA','',ic('<path d="M20 12a8 8 0 0 1-11.8 7L4 20l1.1-4A8 8 0 1 1 20 12z"/>')],
+  notif:['Notificaciones','',ic('<path d="M6 10a6 6 0 0 1 12 0c0 5 2 6 2 6H4s2-1 2-6M10 20h4"/>')],
+  categorias:['Categorías','',ic('<path d="M4 4h7l9 9-7 7-9-9z"/><path d="M8 8h.01"/>')],
+  cambio:['Tipo de cambio','',ic('<path d="M4 9h14l-4-4M20 15H6l4 4"/>')]
+};
+function abrirMenu(){
+  var c=cfg(), n=c.apodo||c.nombre||'';
+  abrir('<div class="mhead"><div class="avatar" style="'+(c.foto?'background-image:url('+c.foto+')':'')+'">'+(c.foto?'':esc((n||D.usuario||'?').charAt(0).toUpperCase()))+'</div><div style="flex:1;min-width:0"><b style="font-size:18px;font-weight:600">'+(n?'Hola, '+esc(n):'Tu perfil')+'</b><div class="muted small">¿Qué quieres hacer?</div></div><button class="xbtn" onclick="cerrar()" aria-label="Cerrar">×</button></div>'+
+    ['personalizar','atajos','perfil','privacidad'].map(function(k){ var a=AJ[k]; return '<button class="mop" onclick="irAjuste(\''+k+'\')"><span class="mi">'+a[2]+'</span><span class="mt"><b>'+a[0]+'</b><span class="muted small">'+a[1]+'</span></span><span class="fl" aria-hidden="true">›</span></button>'; }).join('')+
+    '<div class="muted small" style="margin:14px 2px 8px;font-weight:550">Más opciones</div><div class="mgrid">'+['ia','notif','categorias','cambio'].map(function(k){ return '<button onclick="irAjuste(\''+k+'\')">'+AJ[k][2]+AJ[k][0]+'</button>'; }).join('')+'</div>'+pieVersion());
+}
+function irAjuste(k){ cerrar(); S.aj=k; ir('ajustes'); }
+function pieVersion(){ return '<div class="hint" style="text-align:center;margin-top:16px">App '+VERSION_APP+' · Motor de Google '+esc(D.version||'—')+(D.version&&parseFloat(D.version)<parseFloat(VERSION_APP)&&CONECTADO?'<br>Falta publicar la versión nueva en Google':'')+(errorMotor?'<br>'+esc(errorMotor):'')+'</div>'; }
 function vAjustes(){
-  var c=cfg(), ws=String(c.widgets||'').split(',');
-  var h='<div class="back"><button class="iconbtn" onclick="ir(\'inicio\')" aria-label="Volver">'+I.back+'</button><h2>Ajustes</h2></div><div class="grid2">';
+  var k=AJ[S.aj]?S.aj:'personalizar';
+  return '<div class="una"><div class="back"><button class="iconbtn" onclick="ir(\'inicio\');abrirMenu()" aria-label="Volver al menú">'+I.back+'</button><h2>'+AJ[k][0]+'</h2></div>'+paginasAjuste()[k]+'</div>';
+}
+// Escribir a mano el tipo de cambio de un banco cuya página no se deja leer
+function tcManoForm(b){ var v=String(cfg()['tc'+b]||'').split('/'), n=b==='BN'?'Banco Nacional':'BAC';
+  abrir(titulo('Tipo de cambio · '+n)+'<p class="small" style="margin:0 0 12px">Se usa solo mientras la app no pueda leerlo de la página del banco. Puedes verlo en la <a target="_blank" rel="noopener" href="https://sdd.bccr.fi.cr/es/IndicadoresEconomicos/Inicio/Personalizado/2039?Cuadro=1015">lista oficial del Banco Central</a>.</p>'+
+    '<div class="two"><div class="field"><label>Compra</label><input id="tcmC" inputmode="decimal" placeholder="Ej. 440" value="'+esc(v[0]||'')+'"></div><div class="field"><label>Venta</label><input id="tcmV" inputmode="decimal" placeholder="Ej. 454" value="'+esc(v[1]||'')+'"></div></div>'+
+    '<div class="actions">'+(v[1]?'<button class="btn danger" onclick="tcMano(\''+b+'\',true)">Quitar</button>':'')+'<button class="btn" onclick="tcMano(\''+b+'\')">Guardar</button></div>'); }
+function tcMano(b,quitar){ var c=num(val('tcmC')), v=num(val('tcmV')), o={};
+  if(!quitar&&!(c>100&&v>=c&&v<c*1.3)) return toast('Revisa los números: la venta debe ser igual o mayor que la compra');
+  o['tc'+b]=quitar?'':c+'/'+v; cerrar(); srv('guardarConfig',[o],function(d){ set(d); toast(quitar?'Quitado':'Guardado'); }); }
+function paginasAjuste(){
+  var c=cfg(), ws=String(c.widgets||'').split(','), P={}, h='';
   // perfil
   h+='<div class="card"><h3 style="margin:0 0 12px;font-size:15px">Perfil</h3><div class="photo-pick" style="margin-bottom:12px"><label class="avatar" style="width:64px;height:64px;font-size:24px;cursor:pointer;'+(c.foto?'background-image:url('+c.foto+')':'')+'">'+(c.foto?'':esc((c.nombre||D.usuario||'?').charAt(0).toUpperCase()))+
      '<input type="file" accept="image/*" style="display:none" onchange="leerImagen(this,256,function(u){srv(\'guardarConfig\',[{foto:u}],function(d){set(d);toast(\'Foto actualizada\')})})"></label>'+
@@ -1013,26 +1070,30 @@ function vAjustes(){
      '<div class="field"><label>Nombre</label><input id="pNombre" value="'+esc(c.nombre)+'"></div><div class="field"><label>Apodo (así te saluda la app)</label><input id="pApodo" value="'+esc(c.apodo)+'"></div>'+
      '<div class="field"><label>Cuenta de Google</label><input value="'+esc(D.usuario||'')+'" disabled></div>'+
      '<button class="btn block" onclick="srv(\'guardarConfig\',[{nombre:val(\'pNombre\').trim(),apodo:val(\'pApodo\').trim()}],function(d){set(d);toast(\'Perfil guardado\')})">Guardar perfil</button></div>';
+  P.perfil=h; h='';
   // apariencia
   h+='<div class="card"><h3 style="margin:0 0 12px;font-size:15px">Apariencia</h3><div class="field"><label>Modo</label><div class="seg">'+[['auto','Automático'],['claro','Día'],['oscuro','Noche']].map(function(t){
       return '<button class="'+((c.tema||'auto')===t[0]?'on':'')+'" onclick="cambiarTema({tema:\''+t[0]+'\'})">'+t[1]+'</button>'; }).join('')+'</div></div>'+
-     '<div class="field"><label>Color de la app</label><div class="swatches">'+COLORES.map(function(k){ return '<button style="background:'+suave(k)+'\" class="'+(c.color===k?'on':'')+'" onclick="cambiarTema({color:\''+k+'\'})" aria-label="Color"></button>'; }).join('')+
-     '<input type="color" value="'+esc(c.color||'#0F766E')+'" onchange="cambiarTema({color:this.value})" title="Otro color"></div></div>'+
-     '<h3 style="margin:16px 0 4px;font-size:15px">Tarjetas en el inicio</h3>'+WIDGETS.map(function(w){ return interruptor(w[1], '', ws.indexOf(w[0])>=0, 'toggleWidget(\''+w[0]+'\',this.checked)'); }).join('')+'</div>';
+     '<div class="field"><label>Color de la app</label>'+swatches('appColor',c.color||'#0F766E','colorApp',document.documentElement.getAttribute('data-theme')==='dark'||(!document.documentElement.getAttribute('data-theme')&&matchMedia('(prefers-color-scheme: dark)').matches)?'d':'l')+'</div>'+
+     '<div class="field"><label>Intensidad de los colores</label><div class="seg">'+[['suave','Suaves'],['vivo','Vivos']].map(function(t){ return '<button class="'+((c.tonos||'suave')===t[0]?'on':'')+'" onclick="cambiarTema({tonos:\''+t[0]+'\'})">'+t[1]+'</button>'; }).join('')+'</div><div class="hint">Suaves baja la fuerza de todos los colores. Vivos los muestra tal como los eliges.</div></div></div><div class="card">'+
+     '<h3 style="margin:0 0 4px;font-size:15px">Tarjetas en el inicio</h3>'+WIDGETS.map(function(w){ return interruptor(w[1], '', ws.indexOf(w[0])>=0, 'toggleWidget(\''+w[0]+'\',this.checked)'); }).join('')+'</div>';
+  P.personalizar=h; h='';
   // categorías
   h+='<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><h3 style="margin:0;font-size:15px">Categorías</h3><button class="link" onclick="abrirCategoria()">+ Nueva</button></div>'+
      ['gasto','ingreso'].map(function(t){ return '<div class="small muted" style="margin:10px 0 4px;font-weight:550">'+(t==='gasto'?'Gastos':'Ingresos')+'</div><div class="chips">'+D.categorias.filter(function(k){return k.tipo===t}).map(function(k){
        return '<button class="chip" onclick="abrirCategoria(\''+q(k.nombre)+'\')"><span>'+esc(k.icono||'•')+'</span>'+esc(k.nombre)+'</button>'; }).join('')+'</div>'; }).join('')+
      '<div class="hint" style="margin-top:10px">Las etiquetas (ej. «Viaje Panamá», «Trabajo») se escriben al agregar un movimiento y sirven para filtrar y para presupuestos.</div></div>';
+  P.categorias=h; h='';
   // tipo de cambio
   var tcv=D.tc&&+D.tc.valor, otraMon=D.movimientos.filter(function(m){ var k=cuenta(m.cuentaId); return k.moneda && m.moneda!==k.moneda && !m.montoOriginal && /^(CRC|USD)$/.test(m.moneda) && /^(CRC|USD)$/.test(k.moneda); }).length;
   h+='<div class="card"><h3 style="margin:0 0 6px;font-size:15px">Tipo de cambio</h3><div class="muted small" style="margin-bottom:10px">Cuando pagas en colones con una tarjeta de dólares (o al revés), la app lo convierte con el tipo de cambio del banco de esa cuenta y guarda el monto original.</div>'+
-     (c.tcModo==='manual'?'':['BAC','BN'].map(function(b){ var x=D.tc&&D.tc.bancos&&D.tc.bancos[b]; return '<div class="catrow"><div class="top"><span>'+({BAC:'BAC',BN:'Banco Nacional'})[b]+'</span><span>'+(x?'Compra '+x.compra.toLocaleString('es-CR')+' · Venta '+x.venta.toLocaleString('es-CR'):'No disponible')+'</span></div><div class="muted small">'+(x?'Leído de su página · '+esc(x.hora||''):'Mientras tanto se usa el del Banco Central')+'</div></div>'; }).join('')+'<div style="height:12px"></div>')+
+     (c.tcModo==='manual'?'':['BAC','BN'].map(function(b){ var x=D.tc&&D.tc.bancos&&D.tc.bancos[b]; return '<div class="catrow"><div class="top"><span>'+({BAC:'BAC',BN:'Banco Nacional'})[b]+'</span><span>'+(x?'Compra '+x.compra.toLocaleString('es-CR')+' · Venta '+x.venta.toLocaleString('es-CR'):'No disponible')+'</span></div><div class="muted small">'+(x?(x.manual?'Escrito por ti':'Leído de su página · '+esc(x.hora||'')):(D.tc&&D.tc.errores&&D.tc.errores[b]?'Motivo: '+esc(D.tc.errores[b])+'. ':'Todavía no se ha leído. ')+'Mientras tanto se usa el del Banco Central')+(!x||x.manual?' · <button class="link" onclick="tcManoForm(\''+b+'\')">'+(x?'Cambiar':'Escribirlo yo')+'</button>':'')+'</div></div>'; }).join('')+'<div style="height:12px"></div>')+
      '<div class="big" style="margin-bottom:2px">'+(tcv?'₡'+tcv.toLocaleString('es-CR'):'—')+'</div><div class="muted small" style="margin-bottom:12px">'+(D.tc&&D.tc.fuente==='manual'?'Tipo de cambio manual':'Banco Central · se usa para el total general y cuentas de otros bancos'+(D.tc&&D.tc.fecha?' · '+esc(D.tc.fecha):''))+'</div>'+
      '<div class="seg" style="margin-bottom:10px"><button class="'+(c.tcModo!=='manual'?'on':'')+'" onclick="srv(\'guardarConfig\',[{tcModo:\'auto\'}],set)">Automático</button><button class="'+(c.tcModo==='manual'?'on':'')+'" onclick="srv(\'guardarConfig\',[{tcModo:\'manual\',tcManual:cfg().tcManual||String(tcv||\'\')}],set)">Manual</button></div>'+
      (c.tcModo==='manual'?'<div class="field" style="display:flex;gap:8px"><input id="tcMan" inputmode="decimal" value="'+esc(c.tcManual)+'" placeholder="Ej. 450"><button class="btn" onclick="srv(\'guardarConfig\',[{tcManual:String(num(val(\'tcMan\')))}],function(d){set(d);toast(\'Tipo de cambio guardado\')})">Guardar</button></div><div class="hint">En manual se usa este número para todos los bancos. En automático, cada cuenta usa el de su banco.</div>':'')+
      (otraMon?'<button class="btn ghost block" style="margin-top:10px" onclick="srv(\'convertirAnteriores\',[],function(r){set(r.datos);toast(r.corregidos+\' movimiento(s) convertidos\')})">Convertir '+otraMon+' movimiento(s) que quedaron en otra moneda</button>':'')+
      '<div class="hint">Si tu estado de cuenta muestra un monto un poco distinto, abre el movimiento y corrígelo.</div></div>';
+  P.cambio=h; h='';
   // notificaciones
   h+='<div class="card"><h3 style="margin:0 0 4px;font-size:15px">Notificaciones</h3><div class="muted small">Cada mañana a las 7 te llega un correo a tu Gmail con los avisos del día (tu teléfono te lo notifica como cualquier correo). Si no hay nada que avisar, no llega nada.</div>'+
      interruptor('Pagos planeados', 'Antes de que venza un pago fijo', c.notifPlanes==='si', 'srv(\'guardarConfig\',[{notifPlanes:this.checked?\'si\':\'no\'}],set)')+
@@ -1049,30 +1110,18 @@ function vAjustes(){
        '<div class="field" style="margin-top:10px"><label>App ID de OneSignal</label><input id="osId" placeholder="1234abcd-12ab-34cd-56ef-1234567890ab" autocapitalize="off" autocorrect="off" spellcheck="false"></div>'+
        '<div class="field"><label>API Key de OneSignal</label><input id="osKey" placeholder="os_v2_app_…" autocapitalize="off" autocorrect="off" spellcheck="false"></div>'+
        '<button class="btn block" onclick="srv(\'guardarOneSignal\',[val(\'osId\'),val(\'osKey\')],function(d){set(d);toast(\'Guardado. Ahora permite las notificaciones en tu iPhone\')})">Guardar</button>')+
-     '<h3 style="margin:18px 0 4px;font-size:15px">Aviso en el teléfono por cada movimiento</h3><div class="muted small">Un aviso corto apenas la app lea un correo del banco: «🔴 Gasto colones · BAC» «-₡5 000 · CORAL». Llega por <b>Telegram</b>, desde tu propio bot privado.</div>'+
-     (c.tgToken?
-       '<div class="set"><div class="mid"><div class="t">Telegram vinculado ✓</div></div></div>'+
-       interruptor('Avisos al teléfono', c.pushActivo==='si'?'Activados':'Apagados', c.pushActivo==='si', 'srv(\'guardarConfig\',[{pushActivo:this.checked?\'si\':\'no\'}],set)')+
-       '<div class="two" style="margin-top:8px"><button class="btn ghost" onclick="srv(\'probarPush\',[],function(d){set(d);toast(\'Aviso enviado: revisa Telegram\')})">Enviar prueba</button><button class="btn danger" onclick="srv(\'desvincularTelegram\',[],function(d){set(d);toast(\'Telegram desvinculado\')})">Desvincular</button></div>'
-      :
-       '<ol class="small" style="padding-left:18px;margin:10px 0;color:var(--muted);line-height:1.5"><li>Instala <a target="_blank" href="https://apps.apple.com/app/telegram-messenger/id686449807">Telegram</a> si no lo tienes.</li>'+
-       '<li>Abre <a target="_blank" href="https://t.me/BotFather"><b>@BotFather</b></a>, toca Iniciar y escríbele <code>/newbot</code>.</li>'+
-       '<li>Ponle un nombre (ej. <i>Mi Billetera</i>) y un usuario que termine en <i>bot</i> (ej. <i>santi_billetera_bot</i>).</li>'+
-       '<li>BotFather te da un <b>token</b> (algo como <code>123456:ABC-def…</code>). Cópialo y pégalo aquí abajo.</li>'+
-       '<li>Toca el enlace de tu bot que te dio BotFather, luego <b>Iniciar</b>, y escríbele <b>hola</b>.</li>'+
-       '<li>Vuelve aquí y toca <b>Vincular</b>.</li></ol>'+
-       '<div class="field"><input id="tgTok" placeholder="Pega aquí el token de BotFather" autocapitalize="off" autocorrect="off" spellcheck="false"></div>'+
-       '<button class="btn block" onclick="srv(\'vincularTelegram\',[val(\'tgTok\')],function(d){set(d);toast(\'¡Vinculado! Revisa Telegram\')})">Vincular</button>')+
-     '<div class="hint">El bot es solo tuyo y solo te escribe a ti. El aviso pasa por Telegram (solo el monto y el comercio). Puedes apagarlo cuando quieras.</div></div>';
+     '</div>';
+  P.notif=h; h='';
   // asistente de IA
   h+='<div class="card"><h3 style="margin:0 0 6px;font-size:15px">Asistente de IA</h3>'+(c.iaKey?
      '<div class="muted small">Conectado con <b>'+esc((IAS[c.iaProv]||['tu IA'])[0])+'</b>'+(c.iaModelo?' · '+esc(c.iaModelo):'')+'</div>'+
      interruptor('Compartir mis números con la IA','Saldos, pagos planeados y gasto por categoría',c.iaDatos==='si','srv(\'guardarConfig\',[{iaDatos:this.checked?\'si\':\'no\'}],set)')+
      '<div class="two" style="margin-top:8px"><button class="btn ghost" onclick="abrirChat()">Abrir chat</button><button class="btn danger" onclick="srv(\'desconectarIA\',[],function(d){set(d);toast(\'IA desconectada\')})">Desconectar</button></div>'
      :'<div class="muted small" style="margin-bottom:10px">Conecta Gemini, ChatGPT o Claude para anotar gastos, retiros y transferencias, y armar tu plan, escribiendo o hablando.</div><button class="btn block" onclick="conectarIAForm()">Conectar mi IA</button>')+'</div>';
+  P.ia=h; h='';
   // atajos
   var urlAdd=(ES_PWA?location.origin+location.pathname:(D.url||''))+'?agregar=gasto', urlIng=urlAdd.replace('=gasto','=ingreso');
-  h+='<div class="card"><h3 style="margin:0 0 6px;font-size:15px">Atajos rápidos</h3><div class="muted small" style="margin-bottom:10px">Para anotar un gasto o un ingreso en segundos, sin navegar por la app.</div>'+
+  h+='<div class="card"><h3 style="margin:0 0 6px;font-size:15px">Anotar en segundos</h3><div class="muted small" style="margin-bottom:10px">Para anotar un gasto o un ingreso en segundos, sin navegar por la app.</div>'+
      '<div class="set"><div class="mid"><div class="t">Ícono «Agregar gasto»</div><div class="s muted small">Abre este enlace en Safari o Chrome y elige «Agregar a pantalla de inicio». Se abre directo en el formulario.</div></div><button class="btn ghost" onclick="copiar(\''+q(urlAdd)+'\')">Copiar</button></div>'+
      '<div class="set"><div class="mid"><div class="t">Ícono «Agregar ingreso»</div><div class="s muted small">Igual que el anterior, pero abre el formulario en Ingreso.</div></div><button class="btn ghost" onclick="copiar(\''+q(urlIng)+'\')">Copiar</button></div>'+
      '<div class="set"><div class="mid"><div class="t">Clave secreta para la app Atajos</div><div class="s muted small">Permite que tu atajo guarde gastos sin abrir nada. No la compartas: quien la tenga puede anotar movimientos (no puede ver tus datos).</div>'+
@@ -1081,7 +1130,14 @@ function vAjustes(){
      (D.claveAtajo?'<div class="hint">En tu atajo, agrega al final del enlace: <code>&amp;api=1&amp;token='+esc(D.claveAtajo)+'</code> y usa la acción «Get Contents of URL» en vez de «Open URLs». <button class="link" onclick="srv(\'generarClaveAtajo\',[],function(d){set(d);toast(\'Clave nueva: actualiza tu atajo\')})">Crear otra clave</button> (la anterior deja de funcionar).</div>':'')+
      (D.claveAtajo?'<div class="set"><div class="mid"><div class="t">🎙️ Atajo para hablar'+(c.iaKey?' con tu IA':'')+'</div><div class="s muted small">'+(c.iaKey?'Dices «saqué 20 mil del BAC a efectivo» o «pasé 100 dólares a colones» y queda anotado. «Deshaz lo último» lo borra.':'Dices «cinco mil en almuerzo» y queda anotado. Si conectas tu IA, también entiende retiros y transferencias.')+' En Atajos: <b>Dictate Text</b> → <b>URL Encode</b> → <b>Text</b> con este enlace y, pegado al final, [URL Encoded Text] → <b>Get Contents of URL</b> → <b>Speak Text</b>.</div></div><button class="btn ghost" onclick="copiar(\''+q((ES_PWA&&CFG_API?CFG_API.api:'TU-MOTOR/exec')+'?api=1&ia=1&token='+D.claveAtajo+'&texto=')+'\')">Copiar</button></div>':'')+
      (D.claveAtajo?'<div class="set"><div class="mid"><div class="t">Atajo para ingresos</div><div class="s muted small">En la app Atajos, duplica tu atajo de gastos. En el enlace cambia <code>agregar=gasto</code> por <code>agregar=ingreso</code> y en la lista pon tus categorías de ingreso con una sola palabra: '+esc(D.categorias.filter(function(k){return k.tipo==='ingreso'}).map(function(k){return k.nombre.split(' ')[0].toLowerCase()}).join(', '))+'.</div></div></div>':'')+
-     '<div class="hint">Parámetros: agregar (gasto o ingreso), monto, cuenta, categoria, nota y moneda (CRC o USD, opcional), o solo texto=lo que dijiste. Cuenta y categoría pueden ser parte del nombre, como «efectivo» o «comida», con o sin tildes.</div></div>';
+     '<details><summary>Para armar atajos avanzados</summary><div class="hint">Parámetros: agregar (gasto o ingreso), monto, cuenta, categoria, nota y moneda (CRC o USD, opcional), o solo texto=lo que dijiste. Cuenta y categoría pueden ser parte del nombre, como «efectivo» o «comida», con o sin tildes.</div></details></div>';
+  P.atajos=h; h='';
+  h+='<div class="card privacy"><h3 style="margin:0 0 10px;font-size:15px">Datos personales y privacidad</h3>'+
+     '<p><b>Tus datos son solo tuyos.</b> Todo lo que registras se guarda en una hoja de cálculo en <b>tu propio Google Drive</b>. No hay un servidor central: la app corre con tu cuenta de Google y nadie más tiene acceso, ni siquiera quien creó la app.</p>'+
+     '<p><b>Correos:</b> la app tiene permiso de <b>solo lectura</b> y solo busca los avisos del BAC y del Banco Nacional. No lee, mueve ni borra ningún otro correo. Nunca pide ni guarda tus claves del banco.</p>'+
+     '<p><b>No compartimos nada:</b> tu información no se vende, no se comparte con terceros y no se usa para publicidad. Las únicas excepciones son servicios que tú conectas: los avisos al teléfono pasan por OneSignal, y si conectas una IA, tu chat, los nombres de tus cuentas y categorías y tu plan (y tus números, solo si activas esa opción) se envían a ese proveedor.</p>'+
+     '<p><b>Tú tienes el control:</b> puedes ver y descargar tus datos cuando quieras. Para borrar todo, elimina la hoja de tu Drive y quita el acceso de la app en tu cuenta de Google (Seguridad › Conexiones con terceros).</p>'+
+     (D.hojaUrl?'<a class="btn ghost block" style="display:block;text-align:center;text-decoration:none" target="_blank" href="'+esc(D.hojaUrl)+'">Ver mis datos en Google Sheets</a>':'')+'</div>';
   // app instalable
   if(EN_GOOGLE) h+='<div class="card"><h3 style="margin:0 0 6px;font-size:15px">App instalable (GitHub)</h3><div class="muted small" style="margin-bottom:10px">Clave para conectar la versión instalable de tu app. Da acceso completo a tus datos: guárdala solo en tu teléfono y no la compartas.</div>'+
      (D.claveApp?'<div class="set"><div class="mid"><code>'+esc(D.claveApp)+'</code></div><button class="btn ghost" onclick="copiar(\''+q(D.claveApp)+'\')">Copiar</button></div><div class="hint">Si crees que alguien la vio, <button class="link" onclick="srv(\'generarClaveApp\',[],function(d){set(d);toast(\'Clave nueva: vuelve a conectar la app instalable\')})">crea otra</button>; la anterior deja de funcionar.</div>'
@@ -1091,16 +1147,10 @@ function vAjustes(){
   // compartir + privacidad
   h+='<div class="card"><h3 style="margin:0 0 6px;font-size:15px">Compartir la app</h3><div class="muted small" style="margin-bottom:10px">Manda este enlace a quien quieras. Cada persona entra con su propia cuenta de Google y tiene su espacio aparte: tú no ves sus datos y esa persona no ve los tuyos.</div>'+
      '<button class="btn ghost block" onclick="copiar(\''+q(D.url||'')+'\')">Copiar enlace de la app</button></div>';
-  h+='<div class="card privacy"><h3 style="margin:0 0 10px;font-size:15px">Datos personales y privacidad</h3>'+
-     '<p><b>Tus datos son solo tuyos.</b> Todo lo que registras se guarda en una hoja de cálculo en <b>tu propio Google Drive</b>. No hay un servidor central: la app corre con tu cuenta de Google y nadie más tiene acceso, ni siquiera quien creó la app.</p>'+
-     '<p><b>Correos:</b> la app tiene permiso de <b>solo lectura</b> y solo busca los avisos del BAC y del Banco Nacional. No lee, mueve ni borra ningún otro correo. Nunca pide ni guarda tus claves del banco.</p>'+
-     '<p><b>No compartimos nada:</b> tu información no se vende, no se comparte con terceros y no se usa para publicidad. Las únicas excepciones son servicios que tú conectas: los avisos pasan por OneSignal o Telegram, y si conectas una IA, tu chat, los nombres de tus cuentas y categorías y tu plan (y tus números, solo si activas esa opción) se envían a ese proveedor.</p>'+
-     '<p><b>Tú tienes el control:</b> puedes ver y descargar tus datos cuando quieras. Para borrar todo, elimina la hoja de tu Drive y quita el acceso de la app en tu cuenta de Google (Seguridad › Conexiones con terceros).</p>'+
-     (D.hojaUrl?'<a class="btn ghost block" style="display:block;text-align:center;text-decoration:none" target="_blank" href="'+esc(D.hojaUrl)+'">Ver mis datos en Google Sheets</a>':'')+'</div>';
-  h+='<div class="card"><h3 style="margin:0 0 6px;font-size:15px">Sesión</h3><div class="muted small">Entraste con <b>'+esc(D.usuario||'tu cuenta de Google')+'</b>. Para usar otra cuenta, cierra la sesión de Google en el navegador y vuelve a abrir la app.</div>'+
-     '<a class="btn danger block" style="display:block;text-align:center;text-decoration:none;margin-top:12px" target="_blank" href="https://accounts.google.com/Logout">Cerrar sesión de Google</a>'+
-     '<div class="hint" style="text-align:center;margin-top:12px">App '+VERSION_APP+' · Motor de Google '+esc(D.version||'—')+(D.version&&parseFloat(D.version)<parseFloat(VERSION_APP)&&CONECTADO?'<br>Falta publicar la versión nueva en Google':'')+(errorMotor?'<br>'+esc(errorMotor):'')+'</div></div>';
-  return h+'</div>';
+  P.privacidad=h;
+  P.perfil+='<div class="card"><h3 style="margin:0 0 6px;font-size:15px">Sesión</h3><div class="muted small">Entraste con <b>'+esc(D.usuario||'tu cuenta de Google')+'</b>. Para usar otra cuenta, cierra la sesión de Google en el navegador y vuelve a abrir la app.</div>'+
+     '<a class="btn danger block" style="display:block;text-align:center;text-decoration:none;margin-top:12px" target="_blank" href="https://accounts.google.com/Logout">Cerrar sesión de Google</a></div>';
+  return P;
 }
 /* --- notificaciones propias (OneSignal) en la app instalada --- */
 var osCargado=false;
@@ -1147,7 +1197,24 @@ function toggleWidget(w,on){ var ws=String(cfg().widgets||'').split(',').filter(
 function abrir(html){ document.getElementById('sheet').innerHTML=html; document.getElementById('sheetBg').classList.add('open'); document.getElementById('sheet').scrollTop=0; }
 function cerrar(){ if(typeof _rec!=='undefined'&&_rec) _rec.stop(); document.getElementById('sheetBg').classList.remove('open'); }
 function titulo(t){ return '<h3><span>'+t+'</span><button class="xbtn" onclick="cerrar()" aria-label="Cerrar">×</button></h3>'; }
-function swatches(id, sel){ window['_'+id]=sel; return '<div class="swatches">'+COLORES.concat(['#C0392B','#0891B2','#CA8A04','#64748B']).map(function(k){return '<button type="button" style="background:'+suave(k)+'\" class="'+(k===sel?'on':'')+'" onclick="window._'+id+'=\''+k+'\';[].forEach.call(this.parentNode.children,function(b){b.classList&&b.classList.remove(\'on\')});this.classList.add(\'on\')"></button>'}).join('')+'</div>'; }
+/* Selector de color: opciones de siempre + «Más» con toda la paleta + cualquier otro color */
+var _cs={};
+function paleta(modo){ var l=[], n=['#64748B','#78716C','#8B8B8B'];
+  function hsl(h,st,lu){ var a=st*Math.min(lu,1-lu); return '#'+[0,8,4].map(function(k){ k=(k+h/30)%12; return ('0'+Math.round(255*(lu-a*Math.max(-1,Math.min(k-3,9-k,1)))).toString(16)).slice(-2); }).join(''); }
+  // Para la app, 24 tonos distintos; para cuentas y categorías, 12 tonos en normal, oscuro y claro
+  if(modo) for(var t=0;t<360;t+=15) l.push(hsl(t,.62,.45)); else [.5,.38,.64].forEach(function(lu){ for(var h=0;h<360;h+=30) l.push(hsl(h,.62,lu)); });
+  var ya={}; return l.concat(n).filter(function(k){ var v=suave(k,modo); if(ya[v]) return false; ya[v]=1; return true; }); }
+function swatches(id, sel, fn, modo){ window['_'+id]=sel; _cs[id]={sel:sel,fn:fn||'',modo:modo||'',mas:_cs[id]&&_cs[id].fijo&&_cs[id].mas,fijo:!!fn}; return '<div id="cs_'+id+'">'+dentroColor(id)+'</div>'; }
+function dentroColor(id){
+  var c=_cs[id], base=COLORES.slice(), up=String(c.sel||'').toUpperCase(), pal=paleta(c.modo);
+  function b(k){ var on=k.toUpperCase()===up; return '<button type="button" style="background:'+suave(k,c.modo)+'" class="'+(on?'on':'')+'" aria-label="Color '+k+'" aria-pressed="'+on+'" onclick="elegirColor(\''+id+'\',\''+k+'\')"></button>'; }
+  if(up && base.concat(c.mas?pal:[]).every(function(k){return k.toUpperCase()!==up})) base.unshift(c.sel);
+  return '<div class="swatches">'+base.map(b).join('')+'<button type="button" class="mas" aria-expanded="'+!!c.mas+'" onclick="_cs[\''+id+'\'].mas=!_cs[\''+id+'\'].mas;pintarColor(\''+id+'\')">'+(c.mas?'Menos':'+ Más')+'</button></div>'+
+    (c.mas?'<div class="swatches paleta">'+pal.map(b).join('')+'</div><label class="otro"><input type="color" value="'+esc(/^#[0-9a-f]{6}$/i.test(c.sel||'')?c.sel:'#0F766E')+'" onchange="elegirColor(\''+id+'\',this.value)"><span>Elegir cualquier otro color</span></label>':'');
+}
+function pintarColor(id){ var e=document.getElementById('cs_'+id); if(e) e.innerHTML=dentroColor(id); }
+function elegirColor(id,k){ var c=_cs[id]; c.sel=k; window['_'+id]=k; pintarColor(id); if(c.fn) window[c.fn](k); }
+function colorApp(k){ cambiarTema({color:k}); }
 function selCuentas(id, sel, vacio){ return '<select id="'+id+'">'+(vacio?'<option value="">'+vacio+'</option>':'')+D.cuentas.map(function(c){return '<option value="'+c.id+'"'+(c.id===sel?' selected':'')+'>'+esc(c.nombre)+' ('+c.moneda+')</option>'}).join('')+'</select>'; }
 function selMoneda(id, sel){ return '<select id="'+id+'">'+[['CRC','Colones ₡'],['USD','Dólares $'],['EUR','Euros €']].map(function(t){return '<option value="'+t[0]+'"'+(sel===t[0]?' selected':'')+'>'+t[1]+'</option>'}).join('')+'</select>'; }
 
@@ -1445,7 +1512,7 @@ function demo(fn,args,ok){
   if(!window._demo){
     var cats=[['Comida y bebidas','gasto','#E8833A','🍔'],['Supermercado','gasto','#F59E0B','🛒'],['Compras','gasto','#4A90D9','🛍️'],['Vivienda','gasto','#A0724B','🏠'],['Transporte','gasto','#7B8794','🚌'],['Vehículo y combustible','gasto','#C0392B','⛽'],['Vida y entretenimiento','gasto','#27AE60','🎉'],['Suscripciones','gasto','#9333EA','📺'],['Deporte y gimnasio','gasto','#14B8A6','🏋️'],['Comunicación e internet','gasto','#5D6D7E','📱'],['Viajes','gasto','#0891B2','✈️'],['Otros gastos','gasto','#95A5A6','📦'],['Salario','ingreso','#2E8B57','💼'],['Otros ingresos','ingreso','#3CB371','💰']];
     var y=mesActual(), pm=mesAnterior(y), pp=mesAnterior(pm);
-    window._demo={nuevo:false, tc:{valor:445.67,compra:440.2,bancos:{BAC:{compra:442,venta:456,hora:'2026-12-25 15:00'},BN:{compra:440,venta:454,hora:'2026-12-25 15:00'}},fecha:'2026-12-12',fuente:'BCCR'}, usuario:'santiago@gmail.com', url:'https://script.google.com/macros/s/TU-APP/exec', hojaUrl:'', version:'3.4', ultimaSync:'12/12 11:20',
+    window._demo={nuevo:false, tc:{valor:445.67,compra:440.2,bancos:{BAC:{compra:442,venta:456,hora:'2026-12-25 15:00'},BN:{compra:440,venta:454,hora:'2026-12-25 15:00'}},fecha:'2026-12-12',fuente:'BCCR'}, usuario:'santiago@gmail.com', url:'https://script.google.com/macros/s/TU-APP/exec', hojaUrl:'', version:'3.5', ultimaSync:'12/12 11:20',
       config:{nombre:'Santiago',apodo:'Santi',foto:'',tema:'auto',color:'#0F766E',widgets:'mayor,proximos,presupuestos,patrimonio,diario',notifPlanes:'si',notifDias:'1',notifPendientes:'si',notifPresupuesto:'si'},
       categorias:cats.map(function(c){return {nombre:c[0],tipo:c[1],color:c[2],icono:c[3]}}),
       cuentas:[{id:'a',nombre:'BAC colones',tipo:'Banco',moneda:'CRC',saldoInicial:'250000',tarjetas:'3247',iban:'1153',color:'#C8102E',principal:'BAC',desde:pp+'-01 00:00',imagen:''},
