@@ -306,7 +306,7 @@ function srv(fn, args, ok, fail){
 }
 function set(d){ D = d; aplicarTema(); render(); guardarLocal(); }
 
-var VERSION_APP='3.4', errorMotor='';
+var VERSION_APP='3.4.2', errorMotor='';
 /* Copia local en este dispositivo: la app abre al instante con lo último que viste y luego se actualiza sola */
 var CLAVE_LOCAL='billetera_datos_v2', ultimaActualizacion=0, sincronizando=false;
 function guardarLocal(){ clearTimeout(guardarLocal._t); guardarLocal._t=setTimeout(function(){ try { if(D && !D.nuevo) localStorage.setItem(CLAVE_LOCAL, JSON.stringify(D)); } catch(e){ try { localStorage.removeItem(CLAVE_LOCAL); } catch(e2){} } }, 300); }
@@ -1099,7 +1099,7 @@ function vAjustes(){
      (D.hojaUrl?'<a class="btn ghost block" style="display:block;text-align:center;text-decoration:none" target="_blank" href="'+esc(D.hojaUrl)+'">Ver mis datos en Google Sheets</a>':'')+'</div>';
   h+='<div class="card"><h3 style="margin:0 0 6px;font-size:15px">Sesión</h3><div class="muted small">Entraste con <b>'+esc(D.usuario||'tu cuenta de Google')+'</b>. Para usar otra cuenta, cierra la sesión de Google en el navegador y vuelve a abrir la app.</div>'+
      '<a class="btn danger block" style="display:block;text-align:center;text-decoration:none;margin-top:12px" target="_blank" href="https://accounts.google.com/Logout">Cerrar sesión de Google</a>'+
-     '<div class="hint" style="text-align:center;margin-top:12px">App '+VERSION_APP+' · Motor de Google '+esc(D.version||'—')+(D.version&&D.version.slice(0,3)!==VERSION_APP&&CONECTADO?'<br>Falta publicar la versión '+VERSION_APP+' en Google':'')+(errorMotor?'<br>'+esc(errorMotor):'')+'</div></div>';
+     '<div class="hint" style="text-align:center;margin-top:12px">App '+VERSION_APP+' · Motor de Google '+esc(D.version||'—')+(D.version&&parseFloat(D.version)<parseFloat(VERSION_APP)&&CONECTADO?'<br>Falta publicar la versión nueva en Google':'')+(errorMotor?'<br>'+esc(errorMotor):'')+'</div></div>';
   return h+'</div>';
 }
 /* --- notificaciones propias (OneSignal) en la app instalada --- */
@@ -1542,10 +1542,14 @@ function conectar(){
     function(e){ CFG_API=null; pantallaConexion(e.message); });
 }
 function desconectar(){ try { localStorage.removeItem('billetera_api'); localStorage.removeItem(CLAVE_LOCAL); } catch(e){} CFG_API=null; CONECTADO=false; D=null; pantallaConexion(); }
-if('serviceWorker' in navigator) window.addEventListener('load', function(){ var habia=!!navigator.serviceWorker.controller, ya=false;
-  navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(function(r){ document.addEventListener('visibilitychange',function(){ if(document.visibilityState==='visible') r.update().catch(function(){}); }); }).catch(function(){});
-  // Al instalarse una versión nueva, la app se recarga sola una vez (si no estás escribiendo)
-  navigator.serviceWorker.addEventListener('controllerchange',function(){ if(!habia||ya) return; ya=true; (function f(){ if(D&&hayFormularioAbierto()) setTimeout(f,3000); else location.reload(); })(); }); });
+// Si ya hay un sw.js activo (el nuestro o el mismo archivo registrado por OneSignal con ?appId=...), solo se actualiza:
+// registrar otra dirección encima los hace reemplazarse uno al otro. La app NUNCA se recarga sola.
+if('serviceWorker' in navigator) window.addEventListener('load', function(){
+  navigator.serviceWorker.getRegistration().then(function(r){
+    var a=r&&(r.active||r.waiting||r.installing);
+    if(a && new URL(a.scriptURL).pathname===new URL('sw.js',location.href).pathname) return r.update();
+    return navigator.serviceWorker.register('sw.js',{updateViaCache:'none'});
+  }).catch(function(){}); });
 if(CONECTADO) init(); else pantallaConexion();
 </script>
 </body>
