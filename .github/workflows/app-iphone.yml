@@ -1,0 +1,291 @@
+# Mi Billetera: arma la app de iPhone de prueba (sin cuenta de Apple pagada).
+# Usa la misma app que ya está en este repositorio. No contiene claves ni datos.
+name: App de iPhone
+
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/app-iphone.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: app-iphone
+  cancel-in-progress: true
+
+jobs:
+  armar:
+    name: Armar la app
+    runs-on: macos-26
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+        working-directory: app-iphone-temporal
+    steps:
+      - name: Traer Mi Billetera
+        uses: actions/checkout@v7
+
+      - name: Escribir el proyecto
+        working-directory: .
+        run: |
+          mkdir -p app-iphone-temporal && cd app-iphone-temporal
+          cat > package.json <<'FIN_ARCHIVO'
+          {
+            "name": "mi-billetera",
+            "version": "1.0.0",
+            "private": true,
+            "dependencies": {
+              "@aparajita/capacitor-biometric-auth": "10.0.0",
+              "@capacitor/app": "8.1.3",
+              "@capacitor/cli": "8.7.2",
+              "@capacitor/core": "8.7.2",
+              "@capacitor/filesystem": "8.1.7",
+              "@capacitor/ios": "8.7.2",
+              "@capacitor/share": "8.0.4",
+              "@resvg/resvg-js": "2.6.2",
+              "esbuild": "0.28.2"
+            }
+          }
+          FIN_ARCHIVO
+          cat > capacitor.config.json <<'FIN_ARCHIVO'
+          {
+            "appId": "cr.mibilletera.app",
+            "appName": "Mi Billetera",
+            "webDir": "www",
+            "backgroundColor": "#F7F8F7",
+            "ios": {
+              "backgroundColor": "#F7F8F7"
+            }
+          }
+          FIN_ARCHIVO
+          cat > logo.svg <<'FIN_ARCHIVO'
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><defs><linearGradient id="v81z" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#EFFBF4"></stop><stop offset="1" stop-color="#BDEBD3"></stop></linearGradient><linearGradient id="v81o" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFE08A"></stop><stop offset="1" stop-color="#E8A322"></stop></linearGradient><linearGradient id="v81g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#22C98C"></stop><stop offset="1" stop-color="#077A56"></stop></linearGradient><linearGradient id="v81m" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#C4F7DC"></stop><stop offset="1" stop-color="#6FDDAA"></stop></linearGradient><linearGradient id="v81k" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0E7A58"></stop><stop offset="1" stop-color="#04402F"></stop></linearGradient></defs><rect width="512" height="512" fill="url(#v81z)"></rect><ellipse cx="256" cy="404" rx="140" ry="16" fill="#02231B" opacity=".18"></ellipse><rect x="150" y="114" width="212" height="130" rx="24" fill="url(#v81o)" ></rect><rect x="130" y="146" width="252" height="130" rx="24" fill="url(#v81m)" ></rect><rect x="96" y="180" width="320" height="212" rx="42" fill="url(#v81g)" ></rect><path d="M138 180H374A42 42 0 0 1 416 222V232A42 42 0 0 0 374 190H138A42 42 0 0 0 96 232V222A42 42 0 0 1 138 180Z" fill="#fff" opacity=".22"></path><rect x="302" y="248" width="128" height="78" rx="39" fill="url(#v81k)" ></rect><circle cx="342" cy="287" r="18" fill="url(#v81o)" ></circle></svg>
+          FIN_ARCHIVO
+          cat > nativo.js <<'FIN_ARCHIVO'
+          // Lo que cambia cuando Mi Billetera corre como app de iPhone (Capacitor)
+          import { SystemBars } from '@capacitor/core';
+          import { App } from '@capacitor/app';
+          import { Share } from '@capacitor/share';
+          import { Filesystem, Directory, Encoding } from '@capacitor/filesystem';
+          import { BiometricAuth } from '@aparajita/capacitor-biometric-auth';
+
+          const CLAVE = 'billetera_faceid', w = window;
+          const activo = () => { try { return localStorage.getItem(CLAVE) === 'si'; } catch (e) { return false; } };
+
+          // Exportar: guarda el archivo un momento y abre el menú de compartir del iPhone
+          async function compartir(d) {
+            const f = d.files && d.files[0];
+            if (!f) return Share.share({ title: d.title, text: d.text, url: d.url });
+            const r = await Filesystem.writeFile({ path: f.name, data: '\ufeff' + (await f.text()).replace(/^\ufeff+/, ''), directory: Directory.Cache, encoding: Encoding.UTF8 });
+            return Share.share({ title: f.name, files: [r.uri] });
+          }
+          Object.defineProperty(navigator, 'canShare', { value: () => true, configurable: true });
+          Object.defineProperty(navigator, 'share', { value: compartir, configurable: true });
+
+          // Face ID (o el código del iPhone, si Face ID falla)
+          let pidiendo = false, salida = 0, alAbrir = null;
+          async function pedir(motivo) {
+            pidiendo = true;
+            try { await BiometricAuth.authenticate({ reason: motivo, cancelTitle: 'Cancelar', iosFallbackTitle: 'Usar código', allowDeviceCredential: true }); return true; }
+            catch (e) { return false; }
+            finally { setTimeout(() => { pidiendo = false; salida = 0; }, 800); }
+          }
+          function tapa() {
+            let t = document.getElementById('candado');
+            if (t) return t;
+            t = document.createElement('div'); t.id = 'candado';
+            t.style.cssText = 'position:fixed;inset:0;z-index:99999;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px;text-align:center';
+            t.innerHTML = '<img src="apple-touch-icon.png" alt="" width="88" height="88" style="border-radius:20px"><b style="font-size:20px">Mi Billetera</b><button class="btn" id="abreCandado">Desbloquear</button>';
+            document.body.appendChild(t);
+            document.getElementById('abreCandado').onclick = abrirCandado;
+            return t;
+          }
+          async function abrirCandado() {
+            if (pidiendo || !(await pedir('Para ver tus cuentas'))) return;
+            const t = document.getElementById('candado'); if (t) t.remove();
+            if (alAbrir) { const f = alAbrir; alAbrir = null; f(); }
+          }
+          w.cambiarFaceId = async function (c) {
+            const quiere = c.checked;
+            let bien = true;
+            if (quiere) { try { bien = (await BiometricAuth.checkBiometry()).deviceIsSecure; } catch (e) { bien = false; } }
+            if (!bien) { c.checked = false; return w.toast('Primero ponle un código a tu iPhone'); }
+            if (!(await pedir(quiere ? 'Para activar el bloqueo' : 'Para quitar el bloqueo'))) { c.checked = !quiere; return; }
+            localStorage.setItem(CLAVE, quiere ? 'si' : 'no');
+            w.toast(quiere ? 'Bloqueo activado' : 'Bloqueo apagado');
+          };
+          App.addListener('appStateChange', (s) => {
+            if (pidiendo) return;
+            if (!s.isActive) { salida = Date.now(); return; }
+            if (activo() && w.CONECTADO && salida && Date.now() - salida > 60000 && !document.getElementById('candado')) { tapa(); abrirCandado(); }
+            salida = 0;
+          });
+
+          // La letra de la barra de arriba (hora y batería) se lee bien en modo día y noche
+          function barra() {
+            const c = (getComputedStyle(document.body).backgroundColor.match(/\d+(\.\d+)?/g) || [255, 255, 255]).map(Number);
+            const claro = (c[0] * 299 + c[1] * 587 + c[2] * 114) / 1000 > 128;
+            SystemBars.setStyle({ style: claro ? 'LIGHT' : 'DARK' }).catch(() => {});
+          }
+
+          // Entrada: pantalla inicial, guía corta y primera cuenta
+          const VISTA = 'billetera_guia';
+          const vista = () => { try { return localStorage.getItem(VISTA) === 'si'; } catch (e) { return true; } };
+          const ic = (d) => '<svg viewBox="0 0 24 24" width="64" height="64" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
+          const PASOS = [
+            [ic('<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M4 7l8 6 8-6"/>'), 'Tus gastos se anotan solos', 'Cada 5 minutos se leen los avisos del BAC y del Banco Nacional. Solo esos correos, y nunca tus claves del banco.'],
+            [ic('<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>'), 'Lo demás, con el botón +', 'Úsalo para el efectivo, un ingreso o pasar plata entre tus cuentas.'],
+            [ic('<path d="M4 4h7l9 9-7 7-9-9z"/><path d="M8 8h.01"/>'), 'Revisa lo pendiente', 'Si algo dice «por revisar», tócalo y elige qué era. La app aprende para la próxima.'],
+            [ic('<path d="M12 3v9h9"/><circle cx="12" cy="12" r="9"/>'), 'Mira en qué se va tu plata', 'En Resumen ves tus gastos del mes. En Planes pones pagos, metas y deudas.']
+          ];
+          function hoja(html) {
+            let g = document.getElementById('guia');
+            if (!g) {
+              g = document.createElement('div'); g.id = 'guia'; g.setAttribute('role', 'dialog'); g.setAttribute('aria-modal', 'true');
+              g.style.cssText = 'position:fixed;inset:0;z-index:15;background:var(--bg);display:flex;flex-direction:column;padding:calc(16px + env(safe-area-inset-top)) 24px calc(20px + env(safe-area-inset-bottom));text-align:center;overflow:auto';
+              let x = 0;
+              g.addEventListener('touchstart', (e) => { x = e.changedTouches[0].clientX; }, { passive: true });
+              g.addEventListener('touchend', (e) => { const d = e.changedTouches[0].clientX - x; if (g.dataset.paso !== '' && Math.abs(d) > 60) w.guiaIr(Number(g.dataset.paso) + (d < 0 ? 1 : -1)); }, { passive: true });
+              document.body.appendChild(g);
+            }
+            g.innerHTML = html; g.scrollTop = 0;
+            return g;
+          }
+          const dibujo = (d) => '<div style="width:136px;height:136px;border-radius:50%;background:var(--brand-soft);color:var(--brand);display:grid;place-items:center;margin:0 auto 28px">' + d + '</div>';
+          const cuerpo = (d, t, x) => '<div style="flex:1;display:flex;flex-direction:column;justify-content:center;max-width:400px;margin:0 auto">' + dibujo(d) + '<h1 style="font-size:26px;line-height:1.2;margin:0 0 10px;letter-spacing:-.02em">' + t + '</h1><p class="muted" style="font-size:17px;line-height:1.5;margin:0">' + x + '</p></div>';
+          w.guiaIr = function (i) {
+            if (i < 0) return;
+            if (i >= PASOS.length) return w.guiaFin();
+            const p = PASOS[i];
+            hoja('<div style="text-align:right;min-height:44px"><button class="btn ghost" onclick="guiaFin()">Saltar</button></div>' + cuerpo(p[0], p[1], p[2]) +
+              '<div style="display:flex;gap:8px;justify-content:center;margin:20px 0" role="img" aria-label="Paso ' + (i + 1) + ' de ' + PASOS.length + '">' + PASOS.map((_, n) => '<span style="width:' + (n === i ? 22 : 8) + 'px;height:8px;border-radius:4px;background:' + (n === i ? 'var(--brand)' : 'var(--line)') + '"></span>').join('') + '</div>' +
+              '<button class="btn block" style="min-height:50px" onclick="guiaIr(' + (i + 1) + ')">' + (i === PASOS.length - 1 ? 'Listo' : 'Siguiente') + '</button>').dataset.paso = i;
+          };
+          w.guiaCerrar = function () { const g = document.getElementById('guia'); if (g) g.remove(); };
+          w.guiaFin = function () {
+            try { localStorage.setItem(VISTA, 'si'); } catch (e) {}
+            if (w.D && !w.D.nuevo && !w.D.cuentas.length) return w.guiaCuenta();
+            w.guiaCerrar();
+          };
+          w.guiaCuenta = function () {
+            hoja(cuerpo(ic('<path d="M3 8a3 3 0 0 1 3-3h11a2 2 0 0 1 2 2v1M3 8v9a3 3 0 0 0 3 3h13a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2H5"/><path d="M17 14h.01"/>'), 'Agrega tu primera cuenta', 'Pones el nombre, los últimos 4 dígitos y cuánto tienes hoy. Desde ese momento se leen los avisos de tu banco.') +
+              '<button class="btn block" style="min-height:50px;margin-top:20px" onclick="guiaCerrar();abrirCuenta()">Agregar cuenta</button><button class="btn ghost block" style="min-height:50px;margin-top:10px" onclick="guiaCerrar()">Omitir por ahora</button>').dataset.paso = '';
+          };
+          w.verGuia = function () { w.cerrar(); w.guiaIr(0); };
+
+          // Se llama cuando la app ya cargó y antes de mostrar algo
+          w.arrancarNativo = function (iniciar) {
+            w.cargarOneSignal = function () {};
+            w.estadoPush = function () {
+              const e = document.getElementById('osEstado'), b = document.getElementById('osBtn');
+              if (e) e.textContent = 'Esta versión de prueba no recibe notificaciones. Te siguen llegando en la app que agregaste desde Safari.';
+              if (b) b.style.display = 'none';
+            };
+            const conexion = w.pantallaConexion, pintar = w.render;
+            let paso = false;
+            w.pantallaConexion = function (error) {
+              if (error || paso) return conexion.apply(this, arguments);
+              conexion.apply(this, arguments);
+              document.getElementById('view').innerHTML = '<div class="welcome" style="min-height:70vh;display:flex;flex-direction:column;justify-content:center"><img src="apple-touch-icon.png" alt="" width="112" height="112" style="display:block;margin:0 auto 20px;border-radius:26px"><h1 style="margin:0 0 8px;font-size:30px">Mi Billetera</h1><p class="muted" style="font-size:17px;margin:0 0 28px">Tus cuentas, gastos e ingresos en un solo lugar.</p><button class="btn block" style="min-height:50px" onclick="empezarConexion()">Conectar con mi Google</button><p class="muted small" style="margin-top:14px">Tus datos se guardan en tu propio Google Drive.</p></div>';
+            };
+            w.empezarConexion = function () { paso = true; w.pantallaConexion(); w.scrollTo(0, 0); };
+            w.render = function () {
+              const r = pintar.apply(this, arguments);
+              if (w.D && !w.D.nuevo && w.CONECTADO && !vista() && !document.getElementById('guia')) w.guiaIr(0);
+              return r;
+            };
+            const tema = w.aplicarTema, paginas = w.paginasAjuste, pie = w.pieVersion;
+            w.aplicarTema = function () { const r = tema.apply(this, arguments); barra(); return r; };
+            w.paginasAjuste = function () {
+              const P = paginas.apply(this, arguments);
+              P.privacidad = '<div class="card">' + w.interruptor('Pedir Face ID al abrir', 'O el código de tu iPhone. También si pasas más de un minuto fuera.', activo(), 'cambiarFaceId(this)') + '</div>' + P.privacidad;
+              return P;
+            };
+            w.pieVersion = function () { return '<button class="btn ghost block" style="margin-top:14px" onclick="verGuia()">Ver cómo se usa</button>' + pie.apply(this, arguments).replace('App ', 'App de iPhone (prueba) '); };
+            // Franja detrás de la hora: al bajar, el texto no se mezcla con ella
+            const franja = document.createElement('div');
+            franja.style.cssText = 'position:fixed;top:0;left:0;right:0;height:env(safe-area-inset-top);background:var(--bg);z-index:9;pointer-events:none';
+            document.body.appendChild(franja);
+            matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => setTimeout(barra, 100));
+            barra();
+            if (activo() && w.CONECTADO) { alAbrir = iniciar; tapa(); abrirCandado(); } else iniciar();
+          };
+          FIN_ARCHIVO
+          cat > preparar.cjs <<'FIN_ARCHIVO'
+          // Toma la app del repositorio y la deja lista para ir dentro del iPhone
+          const fs = require('fs'), path = require('path');
+          const raiz = process.argv[2], sitio = process.argv[3];
+          fs.mkdirSync('www', { recursive: true });
+          for (const f of ['apple-touch-icon.png', 'icon-192.png']) fs.copyFileSync(path.join(raiz, f), path.join('www', f));
+          let s = fs.readFileSync(path.join(raiz, 'index.html'), 'utf8');
+          function cambia(a, b) {
+            const n = s.split(a).length - 1;
+            if (n !== 1) { console.error('No encontré esta parte en index.html (' + n + ' veces): ' + a); process.exit(1); }
+            s = s.split(a).join(b);
+          }
+          cambia('<link rel="manifest" href="manifest.json">', '<script src="nativo.js"></script>');
+          cambia('ES_PWA?location.origin+location.pathname:', 'ES_PWA?' + JSON.stringify(sitio) + ':');
+          cambia('if(CONECTADO) init(); else pantallaConexion();', 'arrancarNativo(function(){ if(CONECTADO) init(); else pantallaConexion(); });');
+          fs.writeFileSync('www/index.html', s);
+
+          // Ícono y pantalla de carga a partir del logo
+          const { Resvg } = require('@resvg/resvg-js');
+          const logo = fs.readFileSync('logo.svg', 'utf8'), png = (svg, w) => new Resvg(svg, { fitTo: { mode: 'width', value: w } }).render().asPng();
+          fs.writeFileSync('icono.png', png(logo, 1024));
+          const dentro = logo.replace(/<svg /, '<svg x="1116" y="1116" width="500" height="500" ');
+          fs.writeFileSync('carga.png', png('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2732 2732"><rect width="2732" height="2732" fill="#F7F8F7"/><clipPath id="r"><rect x="1116" y="1116" width="500" height="500" rx="112"/></clipPath><g clip-path="url(#r)">' + dentro + '</g></svg>', 2732));
+          console.log('App lista:', s.length, 'caracteres');
+          FIN_ARCHIVO
+
+      - name: Instalar Capacitor
+        run: npm install --no-audit --no-fund
+
+      - name: Preparar la app
+        run: |
+          node preparar.cjs .. "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/"
+          npx esbuild nativo.js --bundle --minify --format=iife --target=safari15 --outfile=www/nativo.js
+          npx cap add ios
+          cp icono.png "ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png"
+          for f in ios/App/App/Assets.xcassets/Splash.imageset/*.png; do cp carga.png "$f"; done
+
+      - name: Permisos que explica el iPhone
+        run: |
+          P=ios/App/App/Info.plist
+          pon() { /usr/libexec/PlistBuddy -c "Add :$1 $2 $3" "$P" 2>/dev/null || /usr/libexec/PlistBuddy -c "Set :$1 $3" "$P"; }
+          pon CFBundleDevelopmentRegion string es
+          pon NSFaceIDUsageDescription string "Para que solo tú puedas abrir Mi Billetera."
+          pon NSCameraUsageDescription string "Para tomar la foto de un recibo o de tu perfil."
+          pon NSPhotoLibraryUsageDescription string "Para elegir la foto de un recibo o de tu perfil."
+          pon NSMicrophoneUsageDescription string "Para dictar un gasto en el chat."
+          pon NSSpeechRecognitionUsageDescription string "Para convertir lo que dictas en texto."
+          pon ITSAppUsesNonExemptEncryption bool false
+          /usr/libexec/PlistBuddy -c "Delete :UISupportedInterfaceOrientations" -c "Add :UISupportedInterfaceOrientations array" -c "Add :UISupportedInterfaceOrientations:0 string UIInterfaceOrientationPortrait" "$P"
+          plutil -lint "$P"
+
+      - name: Compilar para iPhone
+        run: |
+          xcodebuild -version
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath salida \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            CURRENT_PROJECT_VERSION=${{ github.run_number }} build > compilar.log 2>&1 \
+            || { grep -E "error:|BUILD FAILED" compilar.log | sort -u | head -40; tail -40 compilar.log; exit 1; }
+          grep "BUILD SUCCEEDED" compilar.log
+
+      - name: Hacer el archivo para instalar
+        run: |
+          APP=salida/Build/Products/Release-iphoneos/App.app
+          test -f "$APP/public/nativo.js"
+          mkdir -p Payload && cp -R "$APP" Payload/
+          zip -qry MiBilletera.ipa Payload
+          ls -lh MiBilletera.ipa
+
+      - name: Guardar MiBilletera.ipa
+        uses: actions/upload-artifact@v7
+        with:
+          path: app-iphone-temporal/MiBilletera.ipa
+          archive: false
+          if-no-files-found: error
+          retention-days: 30
