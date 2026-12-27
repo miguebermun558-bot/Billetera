@@ -16,9 +16,16 @@ concurrency:
 
 jobs:
   armar:
-    name: Armar la app
-    runs-on: macos-26
-    timeout-minutes: 40
+    # Dos intentos a la vez en Macs Intel: basta con que uno salga bien
+    name: Armar la app (intento ${{ matrix.intento }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { intento: A, mac: macos-26-intel }
+          - { intento: B, mac: macos-15-intel }
+    runs-on: ${{ matrix.mac }}
+    timeout-minutes: 60
     defaults:
       run:
         shell: bash
@@ -26,6 +33,13 @@ jobs:
     steps:
       - name: Traer Mi Billetera
         uses: actions/checkout@v7
+
+      - name: Elegir Xcode 26
+        working-directory: .
+        run: |
+          X=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)
+          sudo xcode-select -s "$X/Contents/Developer"
+          xcodebuild -version
 
       - name: Escribir el proyecto
         working-directory: .
@@ -266,7 +280,6 @@ jobs:
 
       - name: Compilar para iPhone
         run: |
-          xcodebuild -version
           xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release \
             -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath salida \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
@@ -280,12 +293,13 @@ jobs:
           test -f "$APP/public/nativo.js"
           mkdir -p Payload && cp -R "$APP" Payload/
           zip -qry MiBilletera.ipa Payload
-          ls -lh MiBilletera.ipa
+          mv MiBilletera.ipa MiBilletera-${{ matrix.intento }}.ipa
+          ls -lh ./*.ipa
 
-      - name: Guardar MiBilletera.ipa
+      - name: Guardar la app
         uses: actions/upload-artifact@v7
         with:
-          path: app-iphone-temporal/MiBilletera.ipa
+          path: app-iphone-temporal/MiBilletera-${{ matrix.intento }}.ipa
           archive: false
           if-no-files-found: error
           retention-days: 30
