@@ -1,6 +1,6 @@
 {
   "name": "Mi Billetera",
-  "short_name": "Billetera",
+  "short_name": "Mi Billetera",
   "description": "Tus cuentas, gastos e ingresos, leídos de tus correos del BAC y del BN.",
   "lang": "es-CR",
   "start_url": "./",

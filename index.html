@@ -5,7 +5,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Billetera">
+<meta name="apple-mobile-web-app-title" content="Mi Billetera">
 <title>Mi Billetera</title>
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -501,7 +501,7 @@ function render(){
 
 /* =================== bienvenida (primera vez) =================== */
 function vBienvenida(){
-  return '<div class="welcome"><div class="logo">👛</div><h1 style="margin:0 0 6px">Mi Billetera</h1>'+
+  return '<div class="welcome"><img src="apple-touch-icon.png" alt="" width="88" height="88" style="display:block;margin:0 auto 16px;border-radius:20px"><h1 style="margin:0 0 6px">Mi Billetera</h1>'+
     '<p class="muted">Entraste con tu cuenta de Google'+(D.usuario?' <b>'+esc(D.usuario)+'</b>':'')+'.</p>'+
     '<div class="card" style="text-align:left;margin:18px 0"><b>Tu información es solo tuya</b><ul>'+
     '<li>Se guarda en una hoja de cálculo nueva <b>en tu propio Google Drive</b>.</li>'+
@@ -1794,9 +1794,9 @@ document.addEventListener('dblclick',function(e){ if(!/INPUT|TEXTAREA/.test(e.ta
 /* =================== conexión de la app instalable =================== */
 function pantallaConexion(error){
   document.getElementById('hdr').innerHTML=''; document.getElementById('nav').style.display='none'; document.getElementById('fab').style.display='none';
-  document.getElementById('view').innerHTML='<div class="welcome"><div class="logo">👛</div><h1 style="margin:0 0 6px">Conecta tu Billetera</h1>'+
+  document.getElementById('view').innerHTML='<div class="welcome"><img src="apple-touch-icon.png" alt="" width="88" height="88" style="display:block;margin:0 auto 16px;border-radius:20px"><h1 style="margin:0 0 6px">Conecta Mi Billetera</h1>'+
     '<p class="muted">Se hace una sola vez en este teléfono.</p><div class="card" style="text-align:left;margin:16px 0">'+
-    '<ol style="padding-left:18px;margin:0 0 14px;color:var(--muted)"><li>Abre tu app de siempre (la de Google) › Ajustes › <b>App instalable</b> › Crear clave › Copiar.</li><li>Pega aquí esa clave y el <b>enlace del motor</b>: el que termina en <code>/exec</code> y usas en tu atajo.</li></ol>'+
+    '<ol style="padding-left:18px;margin:0 0 14px;color:var(--muted)"><li>En la app de Google, toca tu <b>foto de perfil</b> › <b>Datos personales y privacidad</b>. Baja hasta <b>App instalable (GitHub)</b> y toca <b>Copiar</b>.</li><li>Pega aquí esa clave y el <b>enlace del motor</b>: el que termina en <code>/exec</code> y usas en tu atajo.</li></ol>'+
     '<div class="field"><label>Enlace del motor</label><input id="cxApi" placeholder="https://script.google.com/macros/s/…/exec" autocapitalize="off" autocorrect="off"></div>'+
     '<div class="field"><label>Clave de la app</label><input id="cxKey" autocapitalize="off" autocorrect="off" spellcheck="false"></div>'+
     (error?'<div class="alert" style="margin:0 0 12px">'+esc(error)+'</div>':'')+
